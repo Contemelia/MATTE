@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <title>MATTE | Contemelium Enrichment Facility</title>
+        <meta name="description" content="Frame photos into clean, consistent Instagram posts. Runs entirely in the browser.">
+        <meta name="theme-color" content="#0e0e0e">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+        <link rel="icon" href="./Assets/contemelia.svg" type="image/svg+xml">
+        <link rel="stylesheet" href="skin.css">
+        <script src="matte.js" defer></script>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link
+            id="gfonts"
+            rel="stylesheet"
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@300;400;500;700&family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,700;1,400&family=JetBrains+Mono:wght@300;400;500;700&family=Instrument+Serif:ital@0;1&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap"
+       >
+    </head>
+    <body>
+        <header class="top">
+            <a class="brand" href="https://contemelia.github.io/" title="Contemelia">
+                <span class="logo-container">
+                    <img src="./Assets/contemelia-inner.svg" alt="Contemelia Inner Logo" id="logo-inner" />
+                    <img src="./Assets/contemelia-outer.svg" alt="Contemelia Outer Logo" id="logo-outer" />
+                </span>
+                matte<small>/ig</small>
+            </a>
+            <nav class="profiles" id="profiles" aria-label="Profiles"></nav>
+            <details class="menu" id="menu">
+                <summary class="btn sm">Profile ⋯</summary>
+                <div class="menu-pop">
+                    <button data-act="rename">Rename profile</button>
+                    <button data-act="duplicate">Duplicate profile</button>
+                    <button data-act="reset">Reset to starter style</button>
+                    <hr>
+                    <button data-act="export">Export this profile (.json)</button>
+                    <button data-act="exportAll">Export all profiles (.json)</button>
+                    <button data-act="import">Import profiles…</button>
+                    <hr>
+                    <button data-act="clear">Remove all photos</button>
+                    <button data-act="delete" class="danger">Delete profile</button>
+                </div>
+            </details>
+        </header>
+
+        <main class="app">
+            <aside class="panel" id="panel">
+                <div class="styles">
+                    <div class="kicker">Quick styles</div>
+                    <div class="chips" id="templates"></div>
+                </div>
+                <div id="controls"></div>
+                <div class="panelfoot">
+                    Settings save per profile in this browser. Use Profile ⋯ → Export to move them between your phone and PC. Photos never
+                    leave your device.
+                </div>
+            </aside>
+
+            <section class="stage" id="stage">
+                <div class="stagebar">
+                    <div class="tabs" id="tabs">
+                        <button data-tab="post" class="on">Post</button>
+                        <button data-tab="grid">Grid</button>
+                        <button data-tab="feed">Feed</button>
+                    </div>
+                    <div class="stageinfo" id="stageinfo"></div>
+                    <label class="tog" id="guideTog"
+                        ><span class="switch"><input type="checkbox" id="guide"><i></i></span>Grid-crop guide</label
+                    >
+                </div>
+
+                <div class="view" id="view-post">
+                    <div class="empty" id="empty">
+                        <b>Drop photos here</b>
+                        <span>or tap to choose · paste works too</span>
+                        <span class="small"
+                            >JPEG, PNG, WebP (HEIC opens in Safari only). Everything is processed on this device and nothing gets
+                            uploaded.</span
+                        >
+                    </div>
+                    <div class="slides" id="slides"><div class="slides-in" id="slidesIn"></div></div>
+                </div>
+                <div class="view" id="view-grid" hidden><div class="scrollwrap" id="gridwrap"></div></div>
+                <div class="view" id="view-feed" hidden><div class="scrollwrap" id="feedwrap"></div></div>
+
+                <div class="itembar" id="itembar" hidden>
+                    <div class="ib-row">
+                        <span class="ib-name" id="ibName"></span>
+                        <span class="ib-meta" id="ibMeta"></span>
+                    </div>
+                    <div class="ib-row">
+                        <label class="ib-zoom"
+                            >Zoom <input type="range" id="ibZoom" min="0.5" max="4" step="0.01"><output id="ibZoomOut"></output
+                        ></label>
+                        <label class="ib-split"
+                            >Split
+                            <select id="ibSplit">
+                                <option value="inherit">Profile default</option>
+                                <option value="off">Off</option>
+                                <option value="auto">Auto</option>
+                                <option value="2">2 slides</option>
+                                <option value="3">3 slides</option>
+                                <option value="4">4 slides</option>
+                            </select></label
+                        >
+                        <button class="btn sm" id="ibRot" title="Rotate 90°">↻ Rotate</button>
+                        <button class="btn sm" id="ibReset" title="Reset position, zoom and rotation">Reset</button>
+                        <button class="btn sm" id="ibLeft" title="Move earlier">◀</button>
+                        <button class="btn sm" id="ibRight" title="Move later">▶</button>
+                    </div>
+                    <div class="ib-row ib-fields">
+                        <input type="text" id="ibTitle" placeholder="{title} for this photo">
+                        <input type="text" id="ibPlace" placeholder="{place} for this photo">
+                    </div>
+                    <div class="ib-hint">
+                        Drag the photo to reposition · scroll or pinch to zoom · double-click to reset · ← → switches photos
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="strip">
+            <div class="film" id="film">
+                <button class="add" id="addBtn">+<br>Add</button>
+            </div>
+            <div class="exports">
+                <button class="btn" id="shareBtn" hidden>Share</button>
+                <button class="btn" id="saveOne" disabled>Save this</button>
+                <button class="btn acc" id="saveAll" disabled>Save all</button>
+            </div>
+        </footer>
+
+        <input type="file" id="fileIn" accept="image/*,.heic,.heif" multiple hidden>
+        <input type="file" id="importIn" accept="application/json,.json" hidden>
+        <div class="drop" id="drop"><div>Drop to add photos</div></div>
+        <div class="toast" id="toast"></div>
+        <div class="progress" id="progress">
+            <div class="box">
+                <span id="progLabel">Rendering…</span>
+                <div class="bar"><i id="progBar"></i></div>
+            </div>
+        </div>
+    </body>
+</html>
