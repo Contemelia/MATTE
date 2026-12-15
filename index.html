@@ -9,6 +9,8 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <link rel="icon" href="./Assets/contemelia.svg" type="image/svg+xml">
+        <link rel="manifest" href="manifest.webmanifest">
+        <link rel="apple-touch-icon" href="./Assets/apple-touch-icon.png">
         <link rel="stylesheet" href="skin.css">
         <script src="matte.js" defer></script>
         <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -40,6 +42,10 @@
                     <button data-act="exportAll">Export all profiles (.json)</button>
                     <button data-act="import">Import profiles…</button>
                     <hr>
+                    <label class="menu-tog"
+                        ><span class="switch"><input type="checkbox" id="keepTog"><i></i></span>Keep photos between visits</label
+                    >
+                    <button data-act="install" id="installBtn" hidden>Install as an app</button>
                     <button data-act="clear">Remove all photos</button>
                     <button data-act="delete" class="danger">Delete profile</button>
                 </div>
@@ -65,6 +71,12 @@
                         <button data-tab="post" class="on">Post</button>
                         <button data-tab="grid">Grid</button>
                         <button data-tab="feed">Feed</button>
+                    <button data-tab="story">Story</button>
+                    </div>
+                    <div class="hist">
+                        <button class="btn sm" id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶</button>
+                        <button class="btn sm" id="redoBtn" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
+                        <button class="btn sm" id="origBtn" title="Hold to see the original photo (or hold the \ key)">Original</button>
                     </div>
                     <div class="stageinfo" id="stageinfo"></div>
                     <label class="tog" id="guideTog"
@@ -85,11 +97,16 @@
                 </div>
                 <div class="view" id="view-grid" hidden><div class="scrollwrap" id="gridwrap"></div></div>
                 <div class="view" id="view-feed" hidden><div class="scrollwrap" id="feedwrap"></div></div>
+                <div class="view" id="view-story" hidden><div class="scrollwrap" id="storywrap"></div></div>
 
                 <div class="itembar" id="itembar" hidden>
                     <div class="ib-row">
                         <span class="ib-name" id="ibName"></span>
                         <span class="ib-meta" id="ibMeta"></span>
+                    </div>
+                    <div class="ib-row ib-suggest" id="ibSuggest" hidden>
+                        <span id="ibSuggestText"></span>
+                        <button class="btn sm acc" id="ibSuggestGo">Split</button>
                     </div>
                     <div class="ib-row">
                         <label class="ib-zoom"
@@ -106,8 +123,26 @@
                                 <option value="4">4 slides</option>
                             </select></label
                         >
+                        <label class="ib-split"
+                            >Layout
+                            <select id="ibLayout">
+                                <option value="single">Single photo</option>
+                                <option value="diptych">Diptych (this + next)</option>
+                                <option value="triptych">Triptych (this + next 2)</option>
+                                <option value="quad">Grid of 4 (this + next 3)</option>
+                                <option value="contact">Contact sheet (this + next 5)</option>
+                                <option value="member" hidden>Part of a multi-photo post</option>
+                            </select></label
+                        >
+                    </div>
+                    <div class="ib-row">
                         <button class="btn sm" id="ibRot" title="Rotate 90°">↻ Rotate</button>
                         <button class="btn sm" id="ibReset" title="Reset position, zoom and rotation">Reset</button>
+                        <button class="btn sm" id="ibLock" title="Freeze this post's look and crop">🔓 Lock look</button>
+                        <button class="btn sm" id="ibApplyAll" title="Copy this photo's zoom, position and split to every other photo">
+                            Apply crop to all
+                        </button>
+                        <button class="btn sm" id="ibStory" title="Save a 1080×1920 story version">Story</button>
                         <button class="btn sm" id="ibLeft" title="Move earlier">◀</button>
                         <button class="btn sm" id="ibRight" title="Move later">▶</button>
                     </div>
@@ -115,8 +150,15 @@
                         <input type="text" id="ibTitle" placeholder="{title} for this photo">
                         <input type="text" id="ibPlace" placeholder="{place} for this photo">
                     </div>
+                    <details class="ib-caption" id="ibCaptionBox">
+                        <summary>Caption</summary>
+                        <div class="ib-row">
+                            <textarea id="ibCaption" rows="4" readonly></textarea>
+                            <button class="btn sm" id="ibCopy">Copy</button>
+                        </div>
+                    </details>
                     <div class="ib-hint">
-                        Drag the photo to reposition · scroll or pinch to zoom · double-click to reset · ← → switches photos
+                        Drag the photo to reposition · scroll or pinch to zoom · double-click to reset · ← → switches photos · Ctrl+Z undoes
                     </div>
                 </div>
             </section>
@@ -135,6 +177,7 @@
 
         <input type="file" id="fileIn" accept="image/*,.heic,.heif" multiple hidden>
         <input type="file" id="importIn" accept="application/json,.json" hidden>
+        <input type="file" id="existingIn" accept="image/*" multiple hidden>
         <div class="drop" id="drop"><div>Drop to add photos</div></div>
         <div class="toast" id="toast"></div>
         <div class="progress" id="progress">

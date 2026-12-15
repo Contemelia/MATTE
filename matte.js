@@ -109,7 +109,8 @@ let RATIOS = {
     "3:4": 4 / 3,
     "4:5": 5 / 4,
     "1:1": 1,
-    "1.91:1": 566 / 1080
+    "1.91:1": 566 / 1080,
+    "16:9": 9 / 16
 };
 
 let FONTS = [
@@ -145,7 +146,8 @@ let TOKENS = [
     "make",
     "model",
     "focal35",
-    "fnum"
+    "fnum",
+    "hashtags"
 ];
 
 let PREVIEW_U = 720; // preview slide width in px
@@ -241,6 +243,28 @@ let FRAME_DEF = {
     cornerColor: "#1b1b1b",
     pinColor: "#d23b2a",
 
+    // Toy camera
+    toySize: 34,
+    toySoft: 40,
+    toyVignette: 55,
+    toyLeak: 35,
+
+    // Postage stamp
+    stampColor: "#fbf9f3",
+    stampSize: 34,
+    perfSize: 9,
+    stampValue: "{n}",
+    stampText: "{place}",
+    stampInk: "#ffffff",
+
+    // Museum label
+    labelSide: "right",
+    labelColor: "#ffffff",
+    labelInk: "#1d1c1a",
+    labelTitle: "{title}",
+    labelBody: "{camera}, {year}\n{exposure}",
+    labelWidth: 300,
+
     // Viewfinder
     vfColor: "#ffffff",
     vfWeight: 3,
@@ -261,8 +285,80 @@ let FRAME_TYPES = [
     ["slide", "Slide mount"],
     ["deckle", "Deckle-edge print"],
     ["scrapbook", "Scrapbook"],
+    ["toy", "Toy camera (Holga / Lomo)"],
+    ["stamp", "Postage stamp"],
+    ["label", "Museum label"],
     ["viewfinder", "Viewfinder"]
 ];
+
+let GRADE_DEF = {
+    preset: "none",
+    exposure: 0,
+    contrast: 0,
+    warmth: 0,
+    tint: 0,
+    saturation: 0,
+    fade: 0,
+    mono: false,
+    vignette: 0,
+    leak: 0
+};
+
+let GRADE_PRESETS = {
+    none: { name: "None" },
+    portra: { name: "Portra", exposure: 4, contrast: -6, warmth: 18, tint: 0, saturation: -8, fade: 8, mono: false },
+    gold: { name: "Gold 200", exposure: 2, contrast: 4, warmth: 30, tint: -6, saturation: 10, fade: 5, mono: false },
+    ektar: { name: "Ektar", exposure: 0, contrast: 14, warmth: 6, tint: 0, saturation: 28, fade: 0, mono: false },
+    cinestill: { name: "Cinestill", exposure: 0, contrast: 8, warmth: -14, tint: 10, saturation: 4, fade: 6, mono: false },
+    expired: { name: "Expired", exposure: 6, contrast: -10, warmth: 22, tint: 14, saturation: -22, fade: 20, mono: false },
+    trix: { name: "Tri-X", exposure: 0, contrast: 30, warmth: 0, tint: 0, saturation: 0, fade: 0, mono: true },
+    hp5: { name: "HP5", exposure: 4, contrast: 8, warmth: 0, tint: 0, saturation: 0, fade: 10, mono: true }
+};
+
+let PALETTE_DEF = {
+    on: false,
+    count: 5,
+    size: 44,
+    gap: 10,
+    shape: "square",
+    align: "right",
+    vert: "bottom",
+    offset: 28,
+    hex: false
+};
+
+let WATERMARK_DEF = {
+    on: false,
+    data: "",
+    pos: "br",
+    zone: "canvas",
+    size: 9,
+    opacity: 80,
+    inset: 36,
+    tint: "none"
+};
+
+let LAYOUTS = [
+    ["single", "Single photo"],
+    ["diptych", "Diptych (this + next)"],
+    ["triptych", "Triptych (this + next 2)"],
+    ["quad", "Grid of 4 (this + next 3)"],
+    ["contact", "Contact sheet (this + next 5)"]
+];
+
+let LAYOUT_SIZES = {
+    single: 1,
+    diptych: 2,
+    triptych: 3,
+    quad: 4,
+    contact: 6
+};
+
+let PLATFORMS = {
+    instagram: { name: "Instagram", aspect: "3:4", width: 1080, maxKB: 0 },
+    threads: { name: "Threads", aspect: "4:5", width: 1080, maxKB: 0 },
+    bluesky: { name: "Bluesky", aspect: "16:9", width: 1200, maxKB: 950 }
+};
 
 let MOULDINGS = {
     black: { base: "#161616", grain: 0, sheen: 0.1 },
@@ -317,6 +413,24 @@ let DEFAULTS = {
     frame: {
         ...FRAME_DEF
     },
+    grade: {
+        ...GRADE_DEF
+    },
+    palette: {
+        ...PALETTE_DEF
+    },
+    watermark: {
+        ...WATERMARK_DEF
+    },
+    groupGap: 12,
+    contactMark: true,
+    platform: "instagram",
+    maxKB: 0,
+    bgDominant: 1,
+    storyBg: "blur",
+    storyScale: 82,
+    captionTpl: "{title}\n{place}\n\n{camera} · {exposure}\n\n{hashtags}",
+    hashtags: "",
     cap: {
         ...TEXT_DEF
     },
@@ -895,9 +1009,11 @@ function loadState() {
             }
             j.newestFirst = j.newestFirst !== false;
             j.guide = j.guide !== false;
+            j.keepPhotos = j.keepPhotos !== false;
             return j;
         }
-    } catch (e) {}
+    }
+    catch (e) {}
     return {
         profiles: [
             {
@@ -915,6 +1031,7 @@ function loadState() {
         ],
         active: "p1",
         newestFirst: true,
+        keepPhotos: true,
         guide: true
     };
 }
@@ -936,11 +1053,13 @@ function save() {
     saveT = setTimeout(() => {
         try {
             localStorage.setItem(KEY, JSON.stringify(state));
-        } catch (e) {}
+        }
+        catch (e) {}
     }, 250);
 }
 
 let items = []; // photos in the queue (shared across profiles)
+let itemPool = new Map(); // every photo loaded this session, so undo can bring removed ones back
 let currentIndex = -1; // selected index
 let tab = "post";
 
@@ -1053,7 +1172,8 @@ function readTiff(v, t) {
         if (out[0x8769]) {
             readIFD(t + out[0x8769]);
         }
-    } catch (e) {}
+    }
+    catch (e) {}
     return out;
 }
 
@@ -1345,7 +1465,8 @@ async function loadImage(file) {
     img.src = url;
     try {
         await img.decode();
-    } catch (e) {
+    }
+    catch (e) {
         await new Promise((res, rej) => {
             if (img.complete && img.naturalWidth) {
                 return res();
@@ -1373,6 +1494,173 @@ function prevSrc(item) {
 
 function rotDims(item) {
     return item.rot % 180 ? [item.nh, item.nw] : [item.nw, item.nh];
+}
+
+
+
+// Colour grading
+function gradeIsNeutral(grade) {
+    if (!grade) {
+        return true;
+    }
+    return !grade.mono && !grade.exposure && !grade.contrast && !grade.warmth && !grade.tint && !grade.saturation && !grade.fade;
+}
+
+function gradeKey(grade) {
+    return [grade.exposure, grade.contrast, grade.warmth, grade.tint, grade.saturation, grade.fade, grade.mono].join("|");
+}
+
+function buildGradeTables(grade) {
+    let gain = Math.pow(2, grade.exposure / 50);
+    let contrast = 1 + grade.contrast / 100;
+    let warmth = grade.warmth / 100,
+        tint = grade.tint / 100;
+    let lift = (grade.fade / 100) * 0.28;
+    let channelGain = [gain * (1 + 0.12 * warmth), gain * (1 - 0.08 * tint), gain * (1 - 0.12 * warmth)];
+    let tables = [new Uint8ClampedArray(256), new Uint8ClampedArray(256), new Uint8ClampedArray(256)];
+    for (let c = 0; c < 3; c++) {
+        for (let v = 0; v < 256; v++) {
+            let x = (v / 255) * channelGain[c];
+            x = (x - 0.5) * contrast + 0.5;
+            x = clamp(x, 0, 1);
+            x = lift + x * (1 - lift);
+            tables[c][v] = Math.round(x * 255);
+        }
+    }
+    return tables;
+}
+
+function gradedSource(src, grade) {
+    if (gradeIsNeutral(grade)) {
+        return src;
+    }
+    let key = gradeKey(grade);
+    if (src._gradeKey === key && src._graded) {
+        return src._graded;
+    }
+    let out = createCanvas(src.width, src.height),
+        context = out.getContext("2d", { willReadFrequently: true });
+    context.drawImage(src, 0, 0);
+    let image = context.getImageData(0, 0, out.width, out.height),
+        d = image.data;
+    let [tr, tg, tb] = buildGradeTables(grade);
+    let saturation = grade.mono ? -1 : grade.saturation / 100;
+    for (let i = 0; i < d.length; i += 4) {
+        let r = tr[d[i]],
+            g = tg[d[i + 1]],
+            b = tb[d[i + 2]];
+        if (saturation !== 0) {
+            let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+            r = luma + (r - luma) * (1 + saturation);
+            g = luma + (g - luma) * (1 + saturation);
+            b = luma + (b - luma) * (1 + saturation);
+        }
+        d[i] = r;
+        d[i + 1] = g;
+        d[i + 2] = b;
+    }
+    context.putImageData(image, 0, 0);
+    if (src._graded && src._graded !== out) {
+        src._graded.width = 0;
+    }
+    src._gradeKey = key;
+    src._graded = out;
+    return out;
+}
+
+function drawVignette(context, rect, amount) {
+    if (amount <= 0 || rect.w <= 0) {
+        return;
+    }
+    let cx = rect.x + rect.w / 2,
+        cy = rect.y + rect.h / 2,
+        radius = Math.hypot(rect.w, rect.h) / 2;
+    let g = context.createRadialGradient(cx, cy, radius * 0.35, cx, cy, radius);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(1, `rgba(0,0,0,${clamp(amount / 100, 0, 1) * 0.85})`);
+    context.save();
+    context.beginPath();
+    context.rect(rect.x, rect.y, rect.w, rect.h);
+    context.clip();
+    context.fillStyle = g;
+    context.fillRect(rect.x, rect.y, rect.w, rect.h);
+    context.restore();
+}
+
+function drawLightLeak(context, rect, amount, seed) {
+    if (amount <= 0 || rect.w <= 0) {
+        return;
+    }
+    let random = seededRandom(seed + 23);
+    let strength = clamp(amount / 100, 0, 1);
+    let fromLeft = random() < 0.5;
+    let x = fromLeft ? rect.x : rect.x + rect.w,
+        y = rect.y + rect.h * (0.15 + random() * 0.7);
+    let radius = Math.max(rect.w, rect.h) * (0.45 + random() * 0.25);
+    context.save();
+    context.beginPath();
+    context.rect(rect.x, rect.y, rect.w, rect.h);
+    context.clip();
+    context.globalCompositeOperation = "screen";
+    let g = context.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, `rgba(255,120,40,${0.85 * strength})`);
+    g.addColorStop(0.35, `rgba(255,60,30,${0.45 * strength})`);
+    g.addColorStop(1, "rgba(255,40,0,0)");
+    context.fillStyle = g;
+    context.fillRect(rect.x, rect.y, rect.w, rect.h);
+    let y2 = rect.y + rect.h * random();
+    let g2 = context.createRadialGradient(x, y2, 0, x, y2, radius * 0.5);
+    g2.addColorStop(0, `rgba(255,220,120,${0.5 * strength})`);
+    g2.addColorStop(1, "rgba(255,200,80,0)");
+    context.fillStyle = g2;
+    context.fillRect(rect.x, rect.y, rect.w, rect.h);
+    context.restore();
+}
+
+
+
+// Dominant colours
+function dominantColors(src, count = 6) {
+    let size = 48,
+        c = createCanvas(size, size),
+        context = c.getContext("2d", { willReadFrequently: true });
+    context.drawImage(src, 0, 0, size, size);
+    let d = context.getImageData(0, 0, size, size).data;
+    let buckets = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+        let key = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4);
+        let bucket = buckets.get(key);
+        if (!bucket) {
+            bucket = { n: 0, r: 0, g: 0, b: 0 };
+            buckets.set(key, bucket);
+        }
+        bucket.n++;
+        bucket.r += d[i];
+        bucket.g += d[i + 1];
+        bucket.b += d[i + 2];
+    }
+    let ranked = [...buckets.values()]
+        .map((b) => ({ n: b.n, rgb: [Math.round(b.r / b.n), Math.round(b.g / b.n), Math.round(b.b / b.n)] }))
+        .sort((a, b) => b.n - a.n);
+    let picked = [];
+    for (let entry of ranked) {
+        let distinct = picked.every(
+            (p) => Math.hypot(p[0] - entry.rgb[0], p[1] - entry.rgb[1], p[2] - entry.rgb[2]) > 42
+        );
+        if (distinct) {
+            picked.push(entry.rgb);
+        }
+        if (picked.length >= count) {
+            break;
+        }
+    }
+    // darkest to lightest reads best as a strip
+    picked.sort((a, b) => a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11 - (b[0] * 0.3 + b[1] * 0.59 + b[2] * 0.11));
+    return picked;
+}
+
+function rgbHex(c) {
+    return "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("");
 }
 
 
@@ -1506,7 +1794,8 @@ let CAN_FILTER = (() => {
         }
         c.filter = "blur(2px)";
         return c.filter === "blur(2px)";
-    } catch (e) {
+    }
+    catch (e) {
         return false;
     }
 })();
@@ -1567,6 +1856,13 @@ function drawBg(context, settings, geometry, src, item) {
         g.addColorStop(0, settings.bgColor);
         g.addColorStop(1, settings.bgColor2);
         context.fillStyle = g;
+        context.fillRect(0, 0, W, H);
+        return;
+    }
+    if (settings.bgMode === "dominant") {
+        let colors = item.palette || [],
+            pick = colors.length ? colors[clamp((settings.bgDominant || 1) - 1, 0, colors.length - 1)] : item.avg;
+        context.fillStyle = toneColor(pick, settings.bgTone);
         context.fillRect(0, 0, W, H);
         return;
     }
@@ -1789,6 +2085,12 @@ function frameInsets(frameSettings, k) {
         case "scrapbook": {
             return all(f.paperSize * k);
         }
+        case "toy": {
+            return all(f.toySize * k);
+        }
+        case "stamp": {
+            return all(f.stampSize * k);
+        }
         default: {
             return all(0);
         }
@@ -1822,7 +2124,7 @@ function imageRadiusFor(settings, geometry) {
     if (f.type === "slide") {
         return Math.min(f.slideRadius * geometry.k, limit);
     }
-    if (["none", "card", "keyline", "gallery", "scrapbook", "viewfinder"].includes(f.type)) {
+    if (["none", "card", "keyline", "gallery", "scrapbook", "viewfinder", "label"].includes(f.type)) {
         return Math.min(settings.radius * geometry.k, limit);
     }
     return 0;
@@ -1924,6 +2226,7 @@ function traceFrameShape(context, frameSettings, geometry, seed) {
         k = geometry.k;
     switch (f.type) {
         case "none":
+        case "label":
         case "viewfinder": {
             traceRoundedRect(context, geometry.vis, geometry.imageRadius);
             break;
@@ -2600,6 +2903,262 @@ function drawViewfinder(context, frameSettings, geometry, data) {
     context.restore();
 }
 
+function drawToyOver(context, frameSettings, geometry, seed) {
+    let f = frameSettings,
+        k = geometry.k,
+        v = geometry.vis;
+    // the soft, uneven edge a plastic lens and a black mask give you
+    context.save();
+    context.beginPath();
+    context.rect(v.x, v.y, v.w, v.h);
+    context.clip();
+    let ring = inflateRect(v, 80 * k);
+    context.beginPath();
+    context.rect(ring.x, ring.y, ring.w, ring.h);
+    context.rect(v.x, v.y, v.w, v.h);
+    context.shadowColor = "rgba(0,0,0,0.95)";
+    context.shadowBlur = (6 + f.toySoft * 0.9) * k;
+    context.fillStyle = "#000";
+    context.fill("evenodd");
+    context.restore();
+    drawVignette(context, v, f.toyVignette);
+    drawLightLeak(context, v, f.toyLeak, seed);
+}
+
+function drawStamp(context, frameSettings, geometry) {
+    let f = frameSettings,
+        k = geometry.k,
+        o = geometry.outer;
+    let layer = createCanvas(o.w, o.h),
+        lc = layer.getContext("2d");
+    lc.fillStyle = f.stampColor;
+    lc.fillRect(0, 0, layer.width, layer.height);
+    // perforations: holes centred on the paper edge
+    let r = Math.max(2, f.perfSize * k),
+        pitch = r * 2.7;
+    lc.globalCompositeOperation = "destination-out";
+    lc.fillStyle = "#000";
+    function row(length, place) {
+        let count = Math.max(2, Math.round(length / pitch));
+        let step = length / count;
+        for (let i = 0; i <= count; i++) {
+            place(i * step);
+        }
+    }
+    row(layer.width, (x) => {
+        lc.beginPath();
+        lc.arc(x, 0, r, 0, Math.PI * 2);
+        lc.arc(x, layer.height, r, 0, Math.PI * 2);
+        lc.fill();
+    });
+    row(layer.height, (y) => {
+        lc.beginPath();
+        lc.arc(0, y, r, 0, Math.PI * 2);
+        lc.arc(layer.width, y, r, 0, Math.PI * 2);
+        lc.fill();
+    });
+    lc.globalCompositeOperation = "source-over";
+    context.drawImage(layer, o.x, o.y);
+    layer.width = 0;
+}
+
+function drawStampOver(context, frameSettings, geometry, data) {
+    let f = frameSettings,
+        v = geometry.vis;
+    let m = Math.min(v.w, v.h);
+    let value = buildLines(f.stampValue || "", data)[0],
+        text = buildLines(f.stampText || "", data)[0];
+    context.save();
+    context.fillStyle = f.stampInk;
+    context.shadowColor = "rgba(0,0,0,0.35)";
+    context.shadowBlur = m * 0.012;
+    if (value) {
+        context.font = `700 ${m * 0.12}px "Playfair Display", Georgia, serif`;
+        context.textAlign = "right";
+        context.textBaseline = "top";
+        context.fillText(value, v.x + v.w - m * 0.05, v.y + m * 0.04);
+    }
+    if (text) {
+        context.font = `600 ${m * 0.045}px "Space Grotesk", system-ui, sans-serif`;
+        context.textAlign = "left";
+        context.textBaseline = "alphabetic";
+        drawLine(context, text.toUpperCase(), v.x + m * 0.05, v.y + v.h - m * 0.05, "left", m * 0.006);
+    }
+    context.restore();
+}
+
+function drawMuseumLabel(context, frameSettings, geometry, data) {
+    let f = frameSettings,
+        k = geometry.k,
+        v = geometry.vis;
+    let title = buildLines(f.labelTitle || "", data),
+        body = buildLines(f.labelBody || "", data);
+    if (!title.length && !body.length) {
+        return;
+    }
+    let width = f.labelWidth * k,
+        pad = 18 * k,
+        titleSize = 21 * k,
+        bodySize = 16 * k;
+    let height = pad * 2 + title.length * titleSize * 1.3 + (title.length && body.length ? 8 * k : 0) + body.length * bodySize * 1.45;
+    let gap = 34 * k;
+    let x, y;
+    if (f.labelSide === "right") {
+        x = v.x + v.w + gap;
+        y = v.y + v.h - height;
+        if (x + width > geometry.W - 8 * k) {
+            x = v.x + v.w - width;
+            y = v.y + v.h + gap;
+        }
+    }
+    else if (f.labelSide === "below-left") {
+        x = v.x;
+        y = v.y + v.h + gap;
+    }
+    else {
+        x = v.x + v.w - width;
+        y = v.y + v.h + gap;
+    }
+    context.save();
+    context.shadowColor = "rgba(0,0,0,0.12)";
+    context.shadowBlur = 8 * k;
+    context.shadowOffsetY = 2 * k;
+    context.fillStyle = f.labelColor;
+    context.fillRect(x, y, width, height);
+    context.restore();
+    context.save();
+    context.fillStyle = f.labelInk;
+    context.textBaseline = "top";
+    context.textAlign = "left";
+    let cursor = y + pad;
+    context.font = `600 ${titleSize}px "Inter", system-ui, sans-serif`;
+    for (let line of title) {
+        context.fillText(line, x + pad, cursor, width - pad * 2);
+        cursor += titleSize * 1.3;
+    }
+    if (title.length && body.length) {
+        cursor += 8 * k;
+    }
+    context.globalAlpha = 0.72;
+    context.font = `400 ${bodySize}px "Inter", system-ui, sans-serif`;
+    for (let line of body) {
+        context.fillText(line, x + pad, cursor, width - pad * 2);
+        cursor += bodySize * 1.45;
+    }
+    context.restore();
+}
+
+function drawPaletteStrip(context, paletteSettings, geometry, colors) {
+    let p = paletteSettings;
+    if (!p || !p.on || !colors || !colors.length) {
+        return;
+    }
+    let k = geometry.k,
+        o = geometry.outer;
+    let shown = colors.slice(0, p.count),
+        size = p.size * k,
+        gap = p.gap * k;
+    let total = shown.length * size + (shown.length - 1) * gap;
+    let x = p.align === "left" ? o.x : p.align === "center" ? o.x + o.w / 2 - total / 2 : o.x + o.w - total;
+    let y = p.vert === "top" ? o.y - p.offset * k - size : o.y + o.h + p.offset * k;
+    context.save();
+    shown.forEach((color, i) => {
+        let cx = x + i * (size + gap);
+        context.fillStyle = rgbStr(color);
+        if (p.shape === "circle") {
+            context.beginPath();
+            context.arc(cx + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+            context.fill();
+        }
+        else {
+            context.fillRect(cx, y, size, size);
+        }
+        if (p.hex) {
+            let luma = color[0] * 0.3 + color[1] * 0.59 + color[2] * 0.11;
+            context.font = `500 ${Math.max(8, size * 0.2)}px "JetBrains Mono", ui-monospace, monospace`;
+            context.textAlign = "center";
+            context.textBaseline = "top";
+            context.fillStyle = luma > 140 ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.75)";
+            context.fillText(rgbHex(color).toUpperCase(), cx + size / 2, y + size + size * 0.12);
+        }
+    });
+    context.restore();
+}
+
+let watermarkCache = new Map();
+
+function watermarkImage(data) {
+    if (!data) {
+        return null;
+    }
+    let entry = watermarkCache.get(data);
+    if (!entry) {
+        let img = new Image();
+        entry = { img, ready: false };
+        img.onload = () => {
+            entry.ready = true;
+            schedule();
+        };
+        img.src = data;
+        watermarkCache.set(data, entry);
+    }
+    return entry.ready ? entry.img : null;
+}
+
+async function ensureWatermark(settings) {
+    let w = settings.watermark;
+    if (!w || !w.on || !w.data) {
+        return;
+    }
+    watermarkImage(w.data);
+    let entry = watermarkCache.get(w.data);
+    if (entry && !entry.ready) {
+        await new Promise((resolve) => {
+            entry.img.addEventListener("load", resolve, { once: true });
+            entry.img.addEventListener("error", resolve, { once: true });
+            setTimeout(resolve, 2000);
+        });
+    }
+}
+
+function drawWatermark(context, watermarkSettings, geometry) {
+    let w = watermarkSettings;
+    if (!w || !w.on) {
+        return;
+    }
+    let img = watermarkImage(w.data);
+    if (!img || !img.naturalWidth) {
+        return;
+    }
+    let k = geometry.k,
+        area = w.zone === "photo" ? geometry.vis : { x: 0, y: 0, w: geometry.W, h: geometry.H };
+    if (geometry.n > 1 && w.zone !== "photo") {
+        // keep the logo on the last slide of a split post
+        area = { x: geometry.w * (geometry.n - 1), y: 0, w: geometry.w, h: geometry.H };
+    }
+    let width = (w.size / 100) * geometry.w,
+        height = (width * img.naturalHeight) / img.naturalWidth,
+        inset = w.inset * k;
+    let col = w.pos[1],
+        row = w.pos[0];
+    let x = col === "l" ? area.x + inset : col === "r" ? area.x + area.w - inset - width : area.x + (area.w - width) / 2;
+    let y = row === "t" ? area.y + inset : row === "b" ? area.y + area.h - inset - height : area.y + (area.h - height) / 2;
+    let drawn = img;
+    if (w.tint !== "none") {
+        let layer = createCanvas(width, height),
+            lc = layer.getContext("2d");
+        lc.drawImage(img, 0, 0, layer.width, layer.height);
+        lc.globalCompositeOperation = "source-in";
+        lc.fillStyle = w.tint === "white" ? "#ffffff" : "#000000";
+        lc.fillRect(0, 0, layer.width, layer.height);
+        drawn = layer;
+    }
+    context.save();
+    context.globalAlpha = clamp(w.opacity / 100, 0, 1);
+    context.drawImage(drawn, x, y, width, height);
+    context.restore();
+}
+
 // Everything behind the photo
 function drawFrameBehind(context, frameSettings, geometry, data, seed) {
     let f = frameSettings;
@@ -2646,6 +3205,16 @@ function drawFrameBehind(context, frameSettings, geometry, data, seed) {
             context.fillRect(o.x, o.y, o.w, o.h);
             break;
         }
+        case "toy": {
+            let o = geometry.outer;
+            context.fillStyle = "#050505";
+            context.fillRect(o.x, o.y, o.w, o.h);
+            break;
+        }
+        case "stamp": {
+            drawStamp(context, f, geometry);
+            break;
+        }
     }
 }
 
@@ -2684,6 +3253,18 @@ function drawFrameOver(context, frameSettings, geometry, data, seed) {
         }
         case "viewfinder": {
             drawViewfinder(context, f, geometry, data);
+            break;
+        }
+        case "toy": {
+            drawToyOver(context, f, geometry, seed);
+            break;
+        }
+        case "stamp": {
+            drawStampOver(context, f, geometry, data);
+            break;
+        }
+        case "label": {
+            drawMuseumLabel(context, f, geometry, data);
             break;
         }
     }
@@ -2735,6 +3316,10 @@ function frame(item, idx, total, settings, src, slideWidth, n) {
         else if (frameSettings.type === "deckle") {
             applyTone(context, visible, frameSettings.deckleTone, "#704214");
         }
+        if (settings.grade) {
+            drawVignette(context, visible, settings.grade.vignette);
+            drawLightLeak(context, visible, settings.grade.leak, seed);
+        }
         if (settings.strokeW > 0) {
             context.save();
             context.lineWidth = settings.strokeW * geometry.k;
@@ -2761,6 +3346,8 @@ function frame(item, idx, total, settings, src, slideWidth, n) {
     }
     drawText(context, settings.cap, data, geometry);
     drawText(context, settings.sig, data, geometry);
+    drawPaletteStrip(context, settings.palette, geometry, item.palette);
+    drawWatermark(context, settings.watermark, geometry);
     return {
         canvas: c,
         geometry
@@ -2809,6 +3396,211 @@ function compose(item, idx, total, settings, src, slideWidth) {
 
 
 
+// Posts and multi-photo layouts
+// A post is one photo, or a photo plus the next few in the queue when it uses a multi-photo layout.
+function buildPosts() {
+    let posts = [];
+    let i = 0;
+    while (i < items.length) {
+        let item = items[i];
+        let size = LAYOUT_SIZES[item.layout] || 1;
+        let members = items.slice(i, i + size);
+        posts.push({
+            index: i,
+            item,
+            members,
+            number: posts.length
+        });
+        i += members.length;
+    }
+    return posts;
+}
+
+function postFor(itemIndex, posts = buildPosts()) {
+    return posts.find((post) => itemIndex >= post.index && itemIndex < post.index + post.members.length) || null;
+}
+
+function settingsFor(item) {
+    return item && item.lock ? item.lock : currentSettings();
+}
+
+function isGroup(post) {
+    return post.members.length > 1;
+}
+
+// The leader's numbers and text, but the group always fills the frame as one picture
+function groupStandIn(post) {
+    return {
+        ...post.item,
+        zoom: 1,
+        fx: 0.5,
+        fy: 0.5,
+        rot: 0,
+        split: "off"
+    };
+}
+
+function groupCells(post, W, H, gap) {
+    let count = post.members.length;
+    if (post.item.layout === "contact") {
+        // strips of 35mm frames, laid out like a real contact sheet and centred on the paper
+        let cols = W >= H ? 3 : 2,
+            rows = Math.ceil(count / cols);
+        let margin = Math.min(W, H) * 0.06;
+        let frameW = (W - margin * 2 - gap * (cols - 1)) / cols,
+            frameH = frameW / 1.5,
+            labelH = frameH * 0.18;
+        let blockH = rows * (frameH + labelH) + (rows - 1) * gap;
+        if (blockH > H - margin * 2) {
+            let shrink = (H - margin * 2) / blockH;
+            frameW *= shrink;
+            frameH *= shrink;
+            labelH *= shrink;
+            blockH = H - margin * 2;
+        }
+        let blockW = cols * frameW + (cols - 1) * gap;
+        let left = (W - blockW) / 2,
+            top = (H - blockH) / 2;
+        let cells = [];
+        for (let i = 0; i < count; i++) {
+            let col = i % cols,
+                row = Math.floor(i / cols);
+            cells.push({
+                x: left + col * (frameW + gap),
+                y: top + row * (frameH + labelH + gap),
+                w: frameW,
+                h: frameH
+            });
+        }
+        return cells;
+    }
+    let ratios = post.members.map((member) => {
+        let [w, h] = rotDims(member);
+        return w / h;
+    });
+    let average = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+    let options = count === 4 ? [[2, 2], [4, 1], [1, 4]] : [[count, 1], [1, count]];
+    let best = null;
+    for (let [cols, rows] of options) {
+        let cellW = (W - gap * (cols - 1)) / cols,
+            cellH = (H - gap * (rows - 1)) / rows;
+        let score = Math.abs(Math.log(cellW / cellH / average));
+        if (!best || score < best.score) {
+            best = { cols, rows, cellW, cellH, score };
+        }
+    }
+    let cells = [];
+    for (let i = 0; i < count; i++) {
+        let col = i % best.cols,
+            row = Math.floor(i / best.cols);
+        cells.push({
+            x: col * (best.cellW + gap),
+            y: row * (best.cellH + gap),
+            w: best.cellW,
+            h: best.cellH
+        });
+    }
+    return cells;
+}
+
+function buildGroupCanvas(post, settings, sources, W, H, k) {
+    let canvas = createCanvas(W, H),
+        context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    let contact = post.item.layout === "contact";
+    let gap = (contact ? 18 : settings.groupGap) * k;
+    let cells = groupCells(post, W, H, gap);
+    if (contact) {
+        context.fillStyle = "#111";
+        context.fillRect(0, 0, W, H);
+    }
+    canvas._cells = [];
+    post.members.forEach((member, i) => {
+        let cell = cells[i],
+            src = sources[i];
+        if (!cell || !src) {
+            return;
+        }
+        let base = Math.max(cell.w / src.width, cell.h / src.height),
+            sc = base * member.zoom;
+        let dw = src.width * sc,
+            dh = src.height * sc;
+        let dx = cell.x + (cell.w - dw) * member.fx,
+            dy = cell.y + (cell.h - dh) * member.fy;
+        context.save();
+        context.beginPath();
+        context.rect(cell.x, cell.y, cell.w, cell.h);
+        context.clip();
+        context.drawImage(src, dx, dy, dw, dh);
+        context.restore();
+        canvas._cells.push({ ...cell, dw, dh, member });
+        if (contact) {
+            let size = cell.h * 0.075;
+            context.save();
+            context.fillStyle = "#f2b33d";
+            context.font = `700 ${size}px "IBM Plex Mono", ui-monospace, monospace`;
+            context.textBaseline = "top";
+            context.textAlign = "left";
+            let number = post.number * 6 + i + 1;
+            context.fillText(`${number}  ▸  ${number}A`, cell.x, cell.y + cell.h + size * 0.6);
+            context.restore();
+            if (i === 0 && settings.contactMark) {
+                // grease pencil around the pick of the roll
+                context.save();
+                context.strokeStyle = "rgba(220,40,30,0.85)";
+                context.lineWidth = Math.max(2, cell.w * 0.018);
+                context.lineJoin = "round";
+                for (let pass = 0; pass < 2; pass++) {
+                    let wobble = cell.w * 0.012 * (pass + 1);
+                    traceRoundedRect(context, inflateRect(cell, cell.w * 0.035 + wobble * 0.5), cell.w * 0.05);
+                    context.stroke();
+                }
+                context.restore();
+            }
+        }
+    });
+    return canvas;
+}
+
+function groupBox(post, settings, slideWidth) {
+    return layout(1, 1, settings, groupStandIn(post), slideWidth, 1).box;
+}
+
+function previewSourceFor(post, settings, slideWidth) {
+    if (!isGroup(post)) {
+        return gradedSource(prevSrc(post.item), settings.grade);
+    }
+    let box = groupBox(post, settings, slideWidth);
+    let sources = post.members.map((member) => gradedSource(prevSrc(member), settings.grade));
+    return buildGroupCanvas(post, settings, sources, box.w, box.h, slideWidth / 1080);
+}
+
+function composePost(post, posts, settings, src, slideWidth) {
+    let item = isGroup(post) ? groupStandIn(post) : post.item;
+    let res = compose(item, post.number, posts.length, settings, src, slideWidth);
+    if (isGroup(post) && src._cells) {
+        res.slides.forEach((slide) => {
+            slide._cells = src._cells;
+        });
+    }
+    return res;
+}
+
+// Which member of a group sits under a point on a preview canvas
+function memberAt(canvas, clientX, clientY) {
+    if (!canvas || !canvas._cells || !canvas._geometry) {
+        return null;
+    }
+    let rect = canvas.getBoundingClientRect(),
+        ratio = canvas.width / rect.width,
+        geometry = canvas._geometry;
+    let x = ((clientX - rect.left) * ratio - geometry.dx) / geometry.sc,
+        y = ((clientY - rect.top) * ratio - geometry.dy) / geometry.sc;
+    return canvas._cells.find((cell) => x >= cell.x && x <= cell.x + cell.w && y >= cell.y && y <= cell.y + cell.h) || null;
+}
+
+
+
 // Fonts
 let fontsReady = new Set();
 
@@ -2817,7 +3609,7 @@ async function ensureFonts(settings) {
         return;
     }
     let need = [];
-    let styles = [settings.cap, settings.sig];
+    let styles = [settings.cap, settings.sig, { on: true, font: "IBM Plex Mono", weight: 700, italic: false }];
     let f = settings.frame || FRAME_DEF;
     if (f.type === "instant") {
         styles.push({ on: true, font: f.instantFont, weight: 400, italic: false });
@@ -2828,8 +3620,15 @@ async function ensureFonts(settings) {
     if (f.type === "film" || f.type === "carrier") {
         styles.push({ on: true, font: "IBM Plex Mono", weight: 700, italic: false });
     }
-    if (f.type === "viewfinder") {
+    if (f.type === "viewfinder" || (settings.palette && settings.palette.on && settings.palette.hex)) {
         styles.push({ on: true, font: "JetBrains Mono", weight: 500, italic: false });
+    }
+    if (f.type === "stamp") {
+        styles.push({ on: true, font: "Playfair Display", weight: 700, italic: false });
+        styles.push({ on: true, font: "Space Grotesk", weight: 600, italic: false });
+    }
+    if (f.type === "label") {
+        styles.push({ on: true, font: "Inter", weight: 600, italic: false });
     }
     for (let style of styles) {
         if (!style || !style.on || style.font === "system-ui") {
@@ -2853,6 +3652,7 @@ async function ensureFonts(settings) {
     if (need.length) {
         await Promise.race([Promise.all(need), new Promise((r) => setTimeout(r, 2000))]);
     }
+    await ensureWatermark(settings);
 }
 
 if (document.fonts && document.fonts.addEventListener) {
@@ -2864,6 +3664,44 @@ $("#gfonts").addEventListener("load", () => schedule());
 
 
 // Adding photos
+async function createItem(file, id = uid()) {
+    let { img, url } = await loadImage(file);
+    let nw = img.naturalWidth,
+        nh = img.naturalHeight;
+    let pf = Math.min(1, PREVIEW_MAX / Math.max(nw, nh));
+    let prev = resample(img, nw * pf, nh * pf);
+    URL.revokeObjectURL(url);
+    img.src = "";
+    let ex = {};
+    if (/jpe?g/i.test(file.type) || /\.jpe?g$/i.test(file.name || "")) {
+        try {
+            ex = exifInfo(parseExif(await file.slice(0, 512 * 1024).arrayBuffer()));
+        }
+        catch (e) {}
+    }
+    return {
+        id,
+        file,
+        name: file.name || "photo.jpg",
+        nw,
+        nh,
+        ex,
+        prev,
+        rot: 0,
+        zoom: 1,
+        fx: 0.5,
+        fy: 0.5,
+        split: "inherit",
+        layout: "single",
+        lock: null,
+        title: "",
+        place: "",
+        avg: avgColor(prev),
+        palette: dominantColors(prev),
+        thumb: thumbURL(prev)
+    };
+}
+
 async function addFiles(list) {
     let files = [...list].filter(
         (f) => (f.type || "").startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i.test(f.name)
@@ -2876,38 +3714,12 @@ async function addFiles(list) {
     for (let i = 0; i < files.length; i++) {
         let f = files[i];
         try {
-            let { img, url } = await loadImage(f);
-            let nw = img.naturalWidth,
-                nh = img.naturalHeight;
-            let pf = Math.min(1, PREVIEW_MAX / Math.max(nw, nh));
-            let prev = resample(img, nw * pf, nh * pf);
-            URL.revokeObjectURL(url);
-            img.src = "";
-            let ex = {};
-            if (/jpe?g/i.test(f.type) || /\.jpe?g$/i.test(f.name)) {
-                try {
-                    ex = exifInfo(parseExif(await f.slice(0, 512 * 1024).arrayBuffer()));
-                } catch (e) {}
-            }
-            items.push({
-                id: uid(),
-                file: f,
-                name: f.name,
-                nw,
-                nh,
-                ex,
-                prev,
-                rot: 0,
-                zoom: 1,
-                fx: 0.5,
-                fy: 0.5,
-                split: "inherit",
-                title: "",
-                place: "",
-                avg: avgColor(prev),
-                thumb: thumbURL(prev)
-            });
-        } catch (e) {
+            let item = await createItem(f);
+            items.push(item);
+            itemPool.set(item.id, item);
+            storePhoto(item);
+        }
+        catch (e) {
             toast(
                 `Couldn't open ${f.name}` +
                     (/\.hei[cf]$/i.test(f.name) ? " (HEIC only decodes in Safari, export it as JPEG first)" : "")
@@ -2926,14 +3738,20 @@ async function addFiles(list) {
 
 
 // Export
-async function fullSource(item, settings) {
+async function fullSource(item, settings, targetLong = 0) {
     let [iw, ih] = rotDims(item),
         n = splitN(item, settings);
-    let sc = layout(iw, ih, settings, item, settings.width, n).sc;
-    if (n > 1 && settings.splitLead) {
-        sc = Math.max(sc, layout(iw, ih, settings, item, settings.width, 1).sc);
+    let f;
+    if (targetLong) {
+        f = Math.min(1, targetLong / Math.max(item.nw, item.nh));
     }
-    let f = Math.min(1, sc);
+    else {
+        let sc = layout(iw, ih, settings, item, settings.width, n).sc;
+        if (n > 1 && settings.splitLead) {
+            sc = Math.max(sc, layout(iw, ih, settings, item, settings.width, 1).sc);
+        }
+        f = Math.min(1, sc);
+    }
     let tw = item.nw * f,
         th = item.nh * f;
     if (tw * th > MAX_AREA) {
@@ -2952,40 +3770,88 @@ async function fullSource(item, settings) {
     return out;
 }
 
+// Full-size source for a post: one graded photo, or a graded group picture
+async function fullSourceFor(post, settings) {
+    if (!isGroup(post)) {
+        let raw = await fullSource(post.item, settings);
+        let graded = gradedSource(raw, settings.grade);
+        if (graded !== raw) {
+            raw.width = 0;
+        }
+        return graded;
+    }
+    let box = groupBox(post, settings, settings.width);
+    let sources = [];
+    for (let member of post.members) {
+        let raw = await fullSource(member, settings, Math.max(box.w, box.h) * 1.2);
+        let graded = gradedSource(raw, settings.grade);
+        if (graded !== raw) {
+            raw.width = 0;
+        }
+        sources.push(graded);
+    }
+    let canvas = buildGroupCanvas(post, settings, sources, box.w, box.h, settings.width / 1080);
+    sources.forEach((source) => {
+        source.width = 0;
+    });
+    return canvas;
+}
+
 function toBlob(c, type, q) {
     return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("encode failed"))), type, q));
 }
 
-async function renderFiles(idxs) {
-    let settings = currentSettings(),
-        type = settings.format === "png" ? "image/png" : "image/jpeg",
-        ext = settings.format === "png" ? "png" : "jpg",
-        q = settings.quality / 100;
+// JPEG that stays under a file size cap (Bluesky rejects anything near 1 MB)
+async function encodeCapped(canvas, settings) {
+    let type = settings.format === "png" ? "image/png" : "image/jpeg";
+    let q = settings.quality / 100;
+    let blob = await toBlob(canvas, type, q);
+    if (type === "image/jpeg" && settings.maxKB > 0) {
+        while (blob.size > settings.maxKB * 1024 && q > 0.45) {
+            q -= 0.05;
+            blob = await toBlob(canvas, type, q);
+        }
+    }
+    return { blob, type };
+}
+
+function postFileName(settings, post, posts, slideNumber, slideCount, suffix = "") {
     let prefix = slug(settings.prefix || profile().name);
-    let digits = Math.max(2, String(items.length).length);
-    await ensureFonts(settings);
+    let digits = Math.max(2, String(posts.length).length);
+    let ext = settings.format === "png" ? "png" : "jpg";
+    return `${prefix}_${String(post.number + 1).padStart(digits, "0")}${slideCount > 1 ? "-" + slideNumber : ""}${suffix}.${ext}`;
+}
+
+async function renderFiles(postNumbers) {
+    let posts = buildPosts();
     let files = [];
     showProgress(0, "Rendering full size…");
     try {
-        for (let j = 0; j < idxs.length; j++) {
-            let i = idxs[j],
-                item = items[i];
-            let src = await fullSource(item, settings);
-            let res = compose(item, i, items.length, settings, src, settings.width);
+        for (let j = 0; j < postNumbers.length; j++) {
+            let post = posts[postNumbers[j]];
+            if (!post) {
+                continue;
+            }
+            let settings = settingsFor(post.item);
+            await ensureFonts(settings);
+            let src = await fullSourceFor(post, settings);
+            let res = composePost(post, posts, settings, src, settings.width);
             for (let k = 0; k < res.slides.length; k++) {
                 let c = res.slides[k];
+                let encoded = await encodeCapped(c, settings);
                 files.push({
-                    name: `${prefix}_${String(i + 1).padStart(digits, "0")}${res.slides.length > 1 ? "-" + (k + 1) : ""}.${ext}`,
-                    blob: await toBlob(c, type, q),
-                    type
+                    name: postFileName(settings, post, posts, k + 1, res.slides.length),
+                    blob: encoded.blob,
+                    type: encoded.type
                 });
                 c.width = 0;
             }
             src.width = 0;
-            showProgress((j + 1) / idxs.length, `Rendered ${j + 1}/${idxs.length}`);
+            showProgress((j + 1) / postNumbers.length, `Rendered ${j + 1}/${postNumbers.length}`);
             await new Promise((r) => setTimeout(r, 0));
         }
-    } catch (e) {
+    }
+    catch (e) {
         console.error(e);
         showProgress(-1);
         toast("Export failed: " + e.message);
@@ -2994,6 +3860,88 @@ async function renderFiles(idxs) {
     showProgress(-1);
     return files;
 }
+
+
+
+// Story
+function composeStory(post, posts, settings, src, slideCanvas, width = 1080) {
+    let W = width,
+        H = Math.round((width * 16) / 9),
+        k = width / 1080;
+    let c = createCanvas(W, H),
+        context = c.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    if (settings.storyBg === "blur") {
+        context.fillStyle = rgbStr(post.item.avg);
+        context.fillRect(0, 0, W, H);
+        blurCover(context, src, W, H, 90 * k);
+        context.fillStyle = "rgba(0,0,0,0.28)";
+        context.fillRect(0, 0, W, H);
+    }
+    else if (settings.storyBg === "dark") {
+        context.fillStyle = "#0e0e0e";
+        context.fillRect(0, 0, W, H);
+    }
+    else {
+        drawBg(context, settings, { W, H, k, w: W, h: H, n: 1 }, src, post.item);
+    }
+    let scale = clamp(settings.storyScale / 100, 0.4, 1);
+    let pw = W * scale,
+        ph = (pw * slideCanvas.height) / slideCanvas.width;
+    if (ph > H * 0.72) {
+        ph = H * 0.72;
+        pw = (ph * slideCanvas.width) / slideCanvas.height;
+    }
+    // sits a little high so the lower third stays free for a sticker
+    let x = (W - pw) / 2,
+        y = H * 0.4 - ph / 2;
+    context.save();
+    context.shadowColor = "rgba(0,0,0,0.45)";
+    context.shadowBlur = 50 * k;
+    context.shadowOffsetY = 18 * k;
+    context.fillStyle = "#000";
+    context.fillRect(x, y, pw, ph);
+    context.restore();
+    context.drawImage(slideCanvas, x, y, pw, ph);
+    c._stickerZone = { x: W * 0.15, y: y + ph + 70 * k, w: W * 0.7, h: Math.min(260 * k, H - (y + ph + 70 * k) - 180 * k) };
+    return c;
+}
+
+async function saveStory() {
+    let posts = buildPosts(),
+        post = postFor(currentIndex, posts);
+    if (!post) {
+        return;
+    }
+    let settings = settingsFor(post.item);
+    showProgress(0, "Rendering story…");
+    try {
+        await ensureFonts(settings);
+        let src = await fullSourceFor(post, settings);
+        let res = composePost(post, posts, settings, src, settings.width);
+        let story = composeStory(post, posts, settings, src, res.slides[0]);
+        let encoded = await encodeCapped(story, { ...settings, maxKB: 0 });
+        let name = postFileName(settings, post, posts, 1, 1, "_story");
+        showProgress(-1);
+        if (canShareFiles) {
+            pendingShare = [new File([encoded.blob], name, { type: encoded.type })];
+            $("#shareBtn").textContent = "Tap to share story";
+            toast("Story ready. Tap Share to send it, or it's also downloading");
+        }
+        download(encoded.blob, name);
+        res.slides.forEach((slide) => {
+            slide.width = 0;
+        });
+        src.width = 0;
+    }
+    catch (e) {
+        console.error(e);
+        showProgress(-1);
+        toast("Story export failed: " + e.message);
+    }
+}
+
+
 
 function download(blob, name) {
     let a = makeElement("a", {
@@ -3092,11 +4040,11 @@ function stamp() {
     return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
-async function saveFiles(idxs, zipName) {
+async function saveFiles(postNumbers, zipName) {
     if (!items.length) {
         return;
     }
-    let files = await renderFiles(idxs);
+    let files = await renderFiles(postNumbers);
     if (!files || !files.length) {
         return;
     }
@@ -3123,7 +4071,8 @@ let canShareFiles = (() => {
                 ]
             })
         );
-    } catch (e) {
+    }
+    catch (e) {
         return false;
     }
 })();
@@ -3137,20 +4086,23 @@ async function share() {
             await navigator.share({
                 files: fs
             });
-        } catch (e) {
+        }
+        catch (e) {
             if (e.name !== "AbortError") {
                 toast("Sharing failed here. Use Save instead.");
             }
         }
         return;
     }
-    if (currentIndex < 0) {
+    let post = postFor(currentIndex);
+    if (!post) {
         return;
     }
-    let files = await renderFiles([currentIndex]);
+    let files = await renderFiles([post.number]);
     if (!files) {
         return;
     }
+    copyCaption(true);
     // rendering takes a moment, and iOS needs a fresh tap to open the share sheet
     pendingShare = files.map(
         (f) =>
@@ -3232,6 +4184,15 @@ function SEL(k, label, opts, context = {}) {
         type: "select",
         label,
         opts,
+        ...context
+    };
+}
+
+function IMG(k, label, context = {}) {
+    return {
+        k,
+        type: "image",
+        label,
         ...context
     };
 }
@@ -3374,11 +4335,21 @@ let SCHEMA = [
         id: "format",
         open: true,
         items: [
+            SEG("platform", "Made for", [
+                ["instagram", "Instagram"],
+                ["threads", "Threads"],
+                ["bluesky", "Bluesky"]
+            ]),
+            NOTE(
+                "Picking a platform sets the ratio, width and file-size cap it likes. Threads uses 1080×1350 (4:5). Bluesky shows a 16:9 crop in the feed and rejects files around 1 MB, so exports there get squeezed under 950 KB.",
+                { show: (settings) => settings.platform !== "instagram" }
+            ),
             SEG("aspect", "Post ratio", [
                 ["3:4", "3:4"],
                 ["4:5", "4:5"],
                 ["1:1", "1:1"],
-                ["1.91:1", "1.91:1"]
+                ["1.91:1", "1.91"],
+                ["16:9", "16:9"]
             ]),
             NOTE(
                 "3:4 (1080×1440) is the same shape as the profile grid, so nothing gets trimmed there. 4:5 loses about 34px per side on the grid. 1:1 and 1.91:1 lose a lot more."
@@ -3389,6 +4360,7 @@ let SCHEMA = [
             ]),
             SEG("width", "Export width", [
                 [1080, "1080px"],
+                [1200, "1200px"],
                 [1440, "1440px"]
             ])
         ]
@@ -3400,7 +4372,7 @@ let SCHEMA = [
         items: [
             SEL("frame.type", "Frame type", FRAME_TYPES),
             NOTE("Frames sit inside the border, so give them room with Sides / Top / Bottom under Border. Instant film and slide mounts always fill their window.", {
-                show: frameIs("card", "keyline", "gallery", "film", "carrier", "instant", "slide", "deckle", "scrapbook")
+                show: frameIs("card", "keyline", "gallery", "film", "carrier", "instant", "slide", "deckle", "scrapbook", "toy", "stamp")
             }),
             COL("frame.cardColor", "Card colour", { show: frameIs("card") }),
             RNG("frame.cardSize", "Card margin", 4, 160, 1, "px", { show: frameIs("card") }),
@@ -3549,9 +4521,174 @@ let SCHEMA = [
             ),
             TOG("frame.vfHud", "Exposure readout", { show: frameIs("viewfinder") }),
             TOG("frame.vfRec", "REC light", { show: frameIs("viewfinder") }),
+            RNG("frame.toySize", "Black border", 0, 120, 1, "px", { show: frameIs("toy") }),
+            RNG("frame.toySoft", "Soft edge", 0, 100, 1, "", { show: frameIs("toy") }),
+            RNG("frame.toyVignette", "Vignette", 0, 100, 1, "", { show: frameIs("toy") }),
+            RNG("frame.toyLeak", "Light leak", 0, 100, 1, "", { show: frameIs("toy") }),
+            COL("frame.stampColor", "Paper colour", { show: frameIs("stamp") }),
+            RNG("frame.stampSize", "Paper margin", 8, 120, 1, "px", { show: frameIs("stamp") }),
+            RNG("frame.perfSize", "Perforation size", 3, 24, 0.5, "px", { show: frameIs("stamp") }),
+            TXT("frame.stampValue", "Value (top corner)", { placeholder: "{n} or 50c", show: frameIs("stamp") }),
+            TXT("frame.stampText", "Text (bottom)", { placeholder: "{place}", show: frameIs("stamp") }),
+            COL("frame.stampInk", "Text colour", { show: frameIs("stamp") }),
+            SEG(
+                "frame.labelSide",
+                "Label",
+                [
+                    ["right", "Right"],
+                    ["below-right", "Below right"],
+                    ["below-left", "Below left"]
+                ],
+                { show: frameIs("label") }
+            ),
+            TXT("frame.labelTitle", "Label title", { placeholder: "{title}", show: frameIs("label") }),
+            AREA("frame.labelBody", "Label text", { show: frameIs("label"), tokens: true }),
+            RNG("frame.labelWidth", "Label width", 160, 520, 1, "px", { show: frameIs("label") }),
+            COL("frame.labelColor", "Card colour", { show: frameIs("label") }),
+            COL("frame.labelInk", "Text colour", { show: frameIs("label") }),
             RNG("frame.tilt", "Tilt", -10, 10, 0.5, "°", {
-                show: frameIs("card", "keyline", "gallery", "film", "carrier", "instant", "slide", "deckle", "scrapbook")
+                show: frameIs("card", "keyline", "gallery", "film", "carrier", "instant", "slide", "deckle", "scrapbook", "toy", "stamp")
             })
+        ]
+    },
+    {
+        title: "Colour",
+        id: "colour",
+        items: [
+            SEL(
+                "grade.preset",
+                "Film look",
+                Object.entries(GRADE_PRESETS).map(([key, preset]) => [key, preset.name])
+            ),
+            RNG("grade.exposure", "Exposure", -100, 100, 1, ""),
+            RNG("grade.contrast", "Contrast", -100, 100, 1, ""),
+            RNG("grade.warmth", "Warmth", -100, 100, 1, ""),
+            RNG("grade.tint", "Tint", -100, 100, 1, "", { hint: "− green / + magenta" }),
+            RNG("grade.saturation", "Saturation", -100, 100, 1, "", { show: (settings) => !settings.grade.mono }),
+            RNG("grade.fade", "Fade", 0, 100, 1, ""),
+            TOG("grade.mono", "Black & white"),
+            RNG("grade.vignette", "Vignette", 0, 100, 1, ""),
+            RNG("grade.leak", "Light leak", 0, 100, 1, ""),
+            NOTE("A film look fills in the sliders, then you can tweak them. Hold Original above the preview (or the \\ key) to compare with the untouched photo.")
+        ]
+    },
+    {
+        title: "Palette strip",
+        id: "palette",
+        items: [
+            TOG("palette.on", "Show the photo's colours"),
+            RNG("palette.count", "Colours", 2, 6, 1, "", { show: (settings) => settings.palette.on }),
+            RNG("palette.size", "Swatch size", 12, 120, 1, "px", { show: (settings) => settings.palette.on }),
+            RNG("palette.gap", "Gap", 0, 40, 1, "px", { show: (settings) => settings.palette.on }),
+            SEG(
+                "palette.shape",
+                "Shape",
+                [
+                    ["square", "Square"],
+                    ["circle", "Circle"]
+                ],
+                { show: (settings) => settings.palette.on }
+            ),
+            SEG(
+                "palette.vert",
+                "Edge",
+                [
+                    ["top", "Top"],
+                    ["bottom", "Bottom"]
+                ],
+                { show: (settings) => settings.palette.on }
+            ),
+            SEG(
+                "palette.align",
+                "Align",
+                [
+                    ["left", "Left"],
+                    ["center", "Center"],
+                    ["right", "Right"]
+                ],
+                { show: (settings) => settings.palette.on }
+            ),
+            RNG("palette.offset", "Distance from frame", 0, 220, 1, "px", { show: (settings) => settings.palette.on }),
+            TOG("palette.hex", "Hex codes", { show: (settings) => settings.palette.on })
+        ]
+    },
+    {
+        title: "Watermark",
+        id: "watermark",
+        items: [
+            IMG("watermark.data", "Logo (PNG or SVG)"),
+            TOG("watermark.on", "Show it", { show: (settings) => !!settings.watermark.data }),
+            SEL(
+                "watermark.pos",
+                "Position",
+                [
+                    ["tl", "Top left"],
+                    ["tc", "Top centre"],
+                    ["tr", "Top right"],
+                    ["ml", "Middle left"],
+                    ["mc", "Centre"],
+                    ["mr", "Middle right"],
+                    ["bl", "Bottom left"],
+                    ["bc", "Bottom centre"],
+                    ["br", "Bottom right"]
+                ],
+                { show: (settings) => !!settings.watermark.data }
+            ),
+            SEG(
+                "watermark.zone",
+                "Place it on",
+                [
+                    ["canvas", "Whole post"],
+                    ["photo", "The photo"]
+                ],
+                { show: (settings) => !!settings.watermark.data }
+            ),
+            RNG("watermark.size", "Width", 2, 40, 0.5, "%", { show: (settings) => !!settings.watermark.data }),
+            RNG("watermark.inset", "Inset", 0, 160, 1, "px", { show: (settings) => !!settings.watermark.data }),
+            RNG("watermark.opacity", "Opacity", 5, 100, 1, "%", { show: (settings) => !!settings.watermark.data }),
+            SEG(
+                "watermark.tint",
+                "Colour",
+                [
+                    ["none", "Original"],
+                    ["white", "White"],
+                    ["black", "Black"]
+                ],
+                { show: (settings) => !!settings.watermark.data }
+            )
+        ]
+    },
+    {
+        title: "Multi-photo posts",
+        id: "multi",
+        items: [
+            NOTE(
+                "Pick a layout for a photo in the bar under the preview: diptych, triptych, a grid of 4 or a contact sheet. It takes that photo plus the next ones in the queue and makes one post. Drag inside a cell to move that photo."
+            ),
+            RNG("groupGap", "Gap between photos", 0, 80, 1, "px"),
+            TOG("contactMark", "Grease-pencil mark on the contact sheet")
+        ]
+    },
+    {
+        title: "Caption",
+        id: "caption",
+        items: [
+            AREA("captionTpl", "Caption template", { tokens: true }),
+            AREA("hashtags", "{hashtags}"),
+            NOTE("The finished caption shows under the preview with a Copy button, and gets copied for you when you Share.")
+        ]
+    },
+    {
+        title: "Story",
+        id: "story",
+        items: [
+            SEG("storyBg", "Background", [
+                ["blur", "Blurred photo"],
+                ["match", "Post background"],
+                ["dark", "Dark"]
+            ]),
+            RNG("storyScale", "Post size", 50, 95, 1, "%"),
+            NOTE("A 1080×1920 version of the post for sharing to your story, with the lower third left free for the post sticker. Preview it in the Story tab.")
         ]
     },
     {
@@ -3575,12 +4712,24 @@ let SCHEMA = [
         id: "bg",
         open: true,
         items: [
-            SEG("bgMode", "Fill", [
-                ["solid", "Solid"],
+            SEL("bgMode", "Fill", [
+                ["solid", "Solid colour"],
                 ["gradient", "Gradient"],
-                ["average", "Photo tone"],
-                ["blur", "Blur"]
+                ["average", "Photo's average tone"],
+                ["dominant", "Photo's dominant colour"],
+                ["blur", "Blurred photo"]
             ]),
+            SEG(
+                "bgDominant",
+                "Which colour",
+                [
+                    [1, "1st"],
+                    [2, "2nd"],
+                    [3, "3rd"],
+                    [4, "4th"]
+                ],
+                { show: (settings) => settings.bgMode === "dominant" }
+            ),
             COL("bgColor", "Colour", {
                 show: (settings) => settings.bgMode === "solid" || settings.bgMode === "gradient"
             }),
@@ -3591,7 +4740,7 @@ let SCHEMA = [
                 show: (settings) => settings.bgMode === "blur"
             }),
             RNG("bgTone", "Tone", -100, 100, 1, "", {
-                show: (settings) => settings.bgMode === "average" || settings.bgMode === "blur",
+                show: (settings) => ["average", "blur", "dominant"].includes(settings.bgMode),
                 hint: "− lighter / + darker"
             }),
             RNG("grain", "Film grain", 0, 100, 1, "")
@@ -3651,6 +4800,9 @@ let SCHEMA = [
                 ["jpeg", "JPEG"],
                 ["png", "PNG"]
             ]),
+            RNG("maxKB", "Max file size (0 = no cap)", 0, 4000, 50, " KB", {
+                show: (settings) => settings.format === "jpeg"
+            }),
             RNG("quality", "JPEG quality", 70, 100, 1, "", {
                 show: (settings) => settings.format === "jpeg"
             }),
@@ -3669,10 +4821,22 @@ let ctrls = [];
 let openState = (() => {
     try {
         return JSON.parse(localStorage.getItem("matte.open")) || {};
-    } catch (e) {
+    }
+    catch (e) {
         return {};
     }
 })();
+
+// Logos are stored inside the profile, so keep them small
+async function logoDataURL(file) {
+    let { img, url } = await loadImage(file);
+    let longest = Math.max(img.naturalWidth || 800, img.naturalHeight || 800);
+    let scale = Math.min(1, 900 / longest);
+    let c = createCanvas((img.naturalWidth || 800) * scale, (img.naturalHeight || 800) * scale);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    return c.toDataURL("image/png");
+}
 
 function insertAt(ta, text) {
     let a = ta.selectionStart ?? ta.value.length,
@@ -3885,6 +5049,51 @@ function makeControl(entry) {
             };
             break;
         }
+        case "image": {
+            let input = makeElement("input", { type: "file", accept: "image/png,image/svg+xml,image/webp,image/jpeg", hidden: true });
+            let preview = makeElement("img", { class: "logo-preview", alt: "" });
+            let choose = makeElement("button", { type: "button", class: "btn sm", onclick: () => input.click() }, "Choose image…");
+            let clear = makeElement(
+                "button",
+                {
+                    type: "button",
+                    class: "btn sm",
+                    onclick: () => {
+                        set(entry.k, "");
+                        setPath(currentSettings(), "watermark.on", false);
+                        syncControls();
+                    }
+                },
+                "Remove"
+            );
+            input.addEventListener("change", async () => {
+                let file = input.files[0];
+                input.value = "";
+                if (!file) {
+                    return;
+                }
+                try {
+                    let data = await logoDataURL(file);
+                    set(entry.k, data);
+                    setPath(currentSettings(), "watermark.on", true);
+                    syncControls();
+                    changed();
+                }
+                catch (e) {
+                    toast("Couldn't read that image");
+                }
+            });
+            row.append(makeElement("div", { class: "col" }, preview, choose, clear), input);
+            update = () => {
+                let value = getPath(currentSettings(), entry.k);
+                preview.hidden = !value;
+                clear.hidden = !value;
+                if (value && preview.src !== value) {
+                    preview.src = value;
+                }
+            };
+            break;
+        }
         case "area": {
             let ta = makeElement("textarea", {
                 rows: 2,
@@ -3944,7 +5153,8 @@ function buildControls() {
             openState[sec.id] = d.open;
             try {
                 localStorage.setItem("matte.open", JSON.stringify(openState));
-            } catch (e) {}
+            }
+            catch (e) {}
         });
         let body = makeElement("div", {
             class: "secbody"
@@ -3967,7 +5177,20 @@ function syncControls() {
 }
 
 function set(k, v, typing) {
-    setPath(currentSettings(), k, v);
+    let settings = currentSettings();
+    setPath(settings, k, v);
+    if (k === "platform" && PLATFORMS[v]) {
+        settings.aspect = PLATFORMS[v].aspect;
+        settings.width = PLATFORMS[v].width;
+        settings.maxKB = PLATFORMS[v].maxKB;
+    }
+    if (k === "grade.preset" && GRADE_PRESETS[v]) {
+        let preset = GRADE_PRESETS[v];
+        for (let field of ["exposure", "contrast", "warmth", "tint", "saturation", "fade"]) {
+            settings.grade[field] = preset[field] || 0;
+        }
+        settings.grade.mono = !!preset.mono;
+    }
     if (typing) {
         for (let c of ctrls) {
             if (c.entry.show) {
@@ -4123,13 +5346,17 @@ async function importJSON(file) {
         syncControls();
         schedule();
         toast(`Imported: ${updated} updated, ${added} added`);
-    } catch (e) {
+    }
+    catch (e) {
         toast("Couldn’t import that file: " + e.message);
     }
 }
 
 $("#menu").addEventListener("click", (e) => {
     let b = e.target.closest("button[data-act]");
+    if (b && b.dataset.act === "install") {
+        return;
+    }
     if (!b) {
         return;
     }
@@ -4180,6 +5407,7 @@ $("#menu").addEventListener("click", (e) => {
                 currentIndex = -1;
                 renderStrip();
                 schedule();
+                persistQueueSoon();
             }
             break;
         case "delete":
@@ -4219,12 +5447,35 @@ function renderStrip() {
     let film = $("#film"),
         add = $("#addBtn");
     $$(".th", film).forEach((n) => n.remove());
+    let posts = buildPosts();
     items.forEach((item, i) => {
+        let post = postFor(i, posts);
+        let member = post && post.item !== item;
+        let classes = ["th"];
+        if (i === currentIndex) {
+            classes.push("on");
+        }
+        if (post && isGroup(post)) {
+            classes.push(member ? "member" : "leader");
+        }
         let b = makeElement("div", {
-            class: "th" + (i === currentIndex ? " on" : ""),
+            class: classes.join(" "),
             draggable: "true",
-            title: item.name
+            title: member ? `${item.name} (part of post ${post.number + 1})` : item.name
         });
+        let badges = [];
+        if (post && post.item === item && isGroup(post)) {
+            badges.push("▦" + post.members.length);
+        }
+        if (post && post.item === item && item.lock) {
+            badges.push("🔒");
+        }
+        if (post && !isGroup(post) && wideSuggestion(item, settingsFor(item))) {
+            badges.push("↔");
+        }
+        if (badges.length) {
+            b.append(makeElement("span", { class: "badge" }, badges.join(" ")));
+        }
         b.style.backgroundImage = `url(${item.thumb})`;
         b.append(
             makeElement(
@@ -4278,7 +5529,7 @@ function renderStrip() {
     });
     $("#saveOne").disabled = currentIndex < 0;
     $("#saveAll").disabled = !items.length;
-    $("#saveAll").textContent = items.length > 1 ? `Save all (${items.length}) .zip` : "Save all";
+    $("#saveAll").textContent = posts.length > 1 ? `Save all (${posts.length}) .zip` : "Save all";
     $("#shareBtn").hidden = !canShareFiles || currentIndex < 0;
     let on = $(".th.on", film);
     if (on) {
@@ -4301,13 +5552,8 @@ function select(i) {
 }
 
 function removeItem(i) {
-    let item = items.splice(i, 1)[0];
-    if (item) {
-        item.prev.width = 0;
-        if (item._rc && item._rc !== item.prev) {
-            item._rc.width = 0;
-        }
-    }
+    // the photo stays in itemPool so undo can bring it back
+    items.splice(i, 1);
     if (currentIndex >= items.length) {
         currentIndex = items.length - 1;
     }
@@ -4333,18 +5579,35 @@ function moveItem(from, to) {
 
 
 // Per-photo bar
-function syncItemBar() {
+function wideSuggestion(item, settings) {
+    if (item.layout !== "single" || splitN(item, settings) > 1) {
+        return 0;
+    }
+    let { w, h } = slideDims(settings, 1080);
+    let [iw, ih] = rotDims(item);
+    let ratio = iw / ih / (w / h);
+    return ratio >= 1.7 ? clamp(Math.round(ratio), 2, 4) : 0;
+}
+
+function syncItemBar(post, settings) {
     let item = items[currentIndex];
     if (!item) {
         return;
     }
-    let d = itemData(item, currentIndex, currentSettings(), items.length);
+    post = post || postFor(currentIndex);
+    settings = settings || settingsFor(post.item);
+    let posts = buildPosts();
+    let d = itemData(item, post.number, settings, posts.length);
+    let where = isGroup(post) ? ` · photo ${currentIndex - post.index + 1} of post ${post.number + 1}` : ` · post ${post.number + 1}`;
     $("#ibName").textContent = `${currentIndex + 1}. ${item.name}`;
     $("#ibMeta").textContent =
-        [`${item.nw}×${item.nh}`, d.camera, d.lens, d.exposure, d.date].filter(Boolean).join(" · ") || "no EXIF";
+        [`${item.nw}×${item.nh}`, d.camera, d.lens, d.exposure, d.date].filter(Boolean).join(" · ") + where;
     $("#ibZoom").value = item.zoom;
     $("#ibZoomOut").textContent = Math.round(item.zoom * 100) + "%";
     $("#ibSplit").value = item.split;
+    $("#ibSplit").disabled = isGroup(post);
+    $("#ibLayout").value = post.item === item ? item.layout : "member";
+    $("#ibLayout").disabled = post.item !== item;
     if (document.activeElement !== $("#ibTitle")) {
         $("#ibTitle").value = item.title;
     }
@@ -4353,15 +5616,37 @@ function syncItemBar() {
     }
     $("#ibLeft").disabled = currentIndex <= 0;
     $("#ibRight").disabled = currentIndex >= items.length - 1;
+    let locked = !!post.item.lock;
+    $("#ibLock").textContent = locked ? "🔒 Locked" : "🔓 Lock look";
+    $("#ibLock").classList.toggle("on", locked);
+    let suggestion = isGroup(post) ? 0 : wideSuggestion(item, settings);
+    $("#ibSuggest").hidden = !suggestion;
+    if (suggestion) {
+        $("#ibSuggestText").textContent = `This photo is wide, so it'll come out small in one post.`;
+        $("#ibSuggestGo").textContent = `Split into ${suggestion} slides`;
+        $("#ibSuggestGo").dataset.n = String(suggestion);
+    }
+    if (document.activeElement !== $("#ibCaption")) {
+        $("#ibCaption").value = captionFor(post, posts, settings);
+    }
 }
 
 function currentItem() {
     return items[currentIndex];
 }
 
+function editable(item) {
+    let post = postFor(currentIndex);
+    if (post && post.item.lock) {
+        toast("This post's look is locked. Unlock it first");
+        return false;
+    }
+    return !!item;
+}
+
 $("#ibZoom").addEventListener("input", (e) => {
     let item = currentItem();
-    if (item) {
+    if (editable(item)) {
         item.zoom = +e.target.value;
         schedule();
     }
@@ -4375,13 +5660,28 @@ $("#ibSplit").addEventListener("change", (e) => {
     }
 });
 
+$("#ibLayout").addEventListener("change", (e) => {
+    let item = currentItem();
+    if (!item || e.target.value === "member") {
+        return;
+    }
+    item.layout = e.target.value;
+    let size = LAYOUT_SIZES[item.layout] || 1;
+    if (currentIndex + size > items.length) {
+        toast(`That layout needs ${size} photos from here on. Add more, or the post uses what's there`);
+    }
+    renderStrip();
+    schedule();
+});
+
 $("#ibRot").addEventListener("click", () => {
     let item = currentItem();
-    if (!item) {
+    if (!editable(item)) {
         return;
     }
     item.rot = (item.rot + 90) % 360;
     item.thumb = thumbURL(prevSrc(item));
+    item.palette = dominantColors(prevSrc(item));
     renderStrip();
     schedule();
 });
@@ -4408,9 +5708,63 @@ $("#ibPlace").addEventListener("input", (e) => {
     }
 });
 
+$("#ibLock").addEventListener("click", () => {
+    let post = postFor(currentIndex);
+    if (!post) {
+        return;
+    }
+    if (post.item.lock) {
+        post.item.lock = null;
+        toast("Unlocked. This post follows the profile style again");
+    }
+    else {
+        post.item.lock = clone(currentSettings());
+        toast("Locked. Style changes won't touch this post, and its crop is frozen");
+    }
+    renderStrip();
+    schedule();
+});
+
+$("#ibApplyAll").addEventListener("click", () => {
+    let source = currentItem();
+    if (!source) {
+        return;
+    }
+    let changed = 0;
+    for (let post of buildPosts()) {
+        if (post.item.lock) {
+            continue;
+        }
+        for (let member of post.members) {
+            if (member === source) {
+                continue;
+            }
+            member.zoom = source.zoom;
+            member.fx = source.fx;
+            member.fy = source.fy;
+            member.split = source.split;
+            changed++;
+        }
+    }
+    toast(`Copied zoom, position and split to ${changed} photo${changed === 1 ? "" : "s"} (locked posts skipped)`);
+    schedule();
+});
+
+$("#ibStory").addEventListener("click", () => saveStory());
+
+$("#ibSuggestGo").addEventListener("click", (e) => {
+    let item = currentItem();
+    if (item) {
+        item.split = e.target.dataset.n || "auto";
+        schedule();
+    }
+});
+
+$("#ibCopy").addEventListener("click", () => copyCaption(false));
+
 function resetItem() {
     let item = currentItem();
-    if (!item) {
+    if (!editable(item)) {
         return;
     }
     item.zoom = 1;
@@ -4419,9 +5773,58 @@ function resetItem() {
     if (item.rot) {
         item.rot = 0;
         item.thumb = thumbURL(prevSrc(item));
+        item.palette = dominantColors(prevSrc(item));
         renderStrip();
     }
     schedule();
+}
+
+
+
+// Caption writer
+function captionFor(post, posts, settings) {
+    let data = {
+        ...itemData(post.item, post.number, settings, posts.length),
+        hashtags: (settings.hashtags || "").trim()
+    };
+    let out = [];
+    for (let line of String(settings.captionTpl || "").split("\n")) {
+        if (!line.trim()) {
+            out.push("");
+            continue;
+        }
+        let built = buildLines(line, data);
+        if (built.length) {
+            out.push(built[0]);
+        }
+    }
+    return out
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+}
+
+async function copyCaption(quiet) {
+    let post = postFor(currentIndex);
+    if (!post) {
+        return;
+    }
+    let text = captionFor(post, buildPosts(), settingsFor(post.item));
+    if (!text) {
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(text);
+        toast(quiet ? "Caption copied too, paste it in Instagram" : "Caption copied");
+    }
+    catch (e) {
+        if (!quiet) {
+            let box = $("#ibCaption");
+            box.focus();
+            box.select();
+            toast("Couldn't copy automatically. It's selected, copy it from the box");
+        }
+    }
 }
 
 
@@ -4449,9 +5852,13 @@ function renderView() {
     else if (tab === "grid") {
         renderGrid();
     }
+    else if (tab === "story") {
+        renderStory();
+    }
     else {
         renderFeed();
     }
+    rememberSoon();
 }
 
 let slidesEl = $("#slides"),
@@ -4459,26 +5866,62 @@ let slidesEl = $("#slides"),
 
 let postTok = 0;
 
-function stageInfo(res) {
-    let settings = currentSettings(),
+function stageInfo(res, post) {
+    let settings = post ? settingsFor(post.item) : currentSettings(),
         { w, h } = slideDims(settings, settings.width);
     if (!res) {
-        $("#stageinfo").textContent = `${profile().name} · ${w}×${h}`;
+        $("#stageinfo").textContent = `${profile().name} · ${PLATFORMS[settings.platform]?.name || "Instagram"} · ${w}×${h}`;
         return;
     }
-    let cut = h * 0.75 < w ? Math.round((w - h * 0.75) / 2) : 0;
-    let parts = [
-        `${w}×${h}`,
-        `${res.slides.length} slide${res.slides.length > 1 ? "s" : ""}`,
-        cut ? `grid trims ${cut}px/side` : "grid: no trim"
-    ];
-    $("#stageinfo").textContent = parts.join(" · ");
+    let parts = [`${w}×${h}`, `${res.slides.length} slide${res.slides.length > 1 ? "s" : ""}`];
+    if (settings.platform === "instagram") {
+        let cut = h * 0.75 < w ? Math.round((w - h * 0.75) / 2) : 0;
+        parts.push(cut ? `grid trims ${cut}px/side` : "grid: no trim");
+    }
+    else {
+        parts.push(PLATFORMS[settings.platform]?.name || "");
+    }
+    if (post && isGroup(post)) {
+        parts.push(`${post.members.length} photos in one post`);
+    }
+    if (post && post.item.lock) {
+        parts.push("locked look");
+    }
+    $("#stageinfo").textContent = parts.filter(Boolean).join(" · ");
+}
+
+function fillSlides(canvases, tagFor) {
+    let wraps = [...slidesIn.children];
+    let same =
+        wraps.length === canvases.length &&
+        wraps.every((w, i) => {
+            let c = w.querySelector("canvas");
+            return c.width === canvases[i].width && c.height === canvases[i].height;
+        });
+    if (!same) {
+        slidesIn.innerHTML = "";
+        canvases.forEach((c) =>
+            slidesIn.append(
+                makeElement("div", { class: "slide" }, createCanvas(c.width, c.height), makeElement("span", { class: "tag" }))
+            )
+        );
+        wraps = [...slidesIn.children];
+    }
+    canvases.forEach((c, i) => {
+        let vc = wraps[i].querySelector("canvas"),
+            context = vc.getContext("2d");
+        context.clearRect(0, 0, vc.width, vc.height);
+        context.drawImage(c, 0, 0);
+        vc._geometry = c._geometry;
+        vc._cells = c._cells || null;
+        wraps[i].querySelector(".tag").textContent = tagFor ? tagFor(i) : "";
+    });
+    return wraps;
 }
 
 async function renderPost() {
     let tok = ++postTok,
-        item = items[currentIndex],
-        settings = currentSettings();
+        item = items[currentIndex];
     $("#empty").hidden = !!item;
     slidesEl.hidden = !item;
     if (!item) {
@@ -4486,49 +5929,33 @@ async function renderPost() {
         stageInfo();
         return;
     }
+    let posts = buildPosts(),
+        post = postFor(currentIndex, posts),
+        settings = settingsFor(post.item);
     await ensureFonts(settings);
     if (tok !== postTok || items[currentIndex] !== item) {
         return;
     }
-    let res = compose(item, currentIndex, items.length, settings, prevSrc(item), PREVIEW_U);
-    let wraps = [...slidesIn.children];
-    let same =
-        wraps.length === res.slides.length &&
-        wraps.every((w, i) => {
-            let c = w.querySelector("canvas");
-            return c.width === res.slides[i].width && c.height === res.slides[i].height;
-        });
-    if (!same) {
-        slidesIn.innerHTML = "";
-        res.slides.forEach((c) =>
-            slidesIn.append(
-                makeElement(
-                    "div",
-                    {
-                        class: "slide"
-                    },
-                    createCanvas(c.width, c.height),
-                    makeElement("span", {
-                        class: "tag"
-                    })
-                )
-            )
-        );
-        wraps = [...slidesIn.children];
+    if (showOriginal) {
+        // before / after: the untouched photo
+        let src = prevSrc(item),
+            scale = Math.min(1, 1400 / Math.max(src.width, src.height));
+        let c = createCanvas(src.width * scale, src.height * scale);
+        c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+        let wraps = fillSlides([c], () => "original");
+        drawGuide(wraps, { ...settings, platform: "none" });
+        layoutSlides();
+        return;
     }
-    res.slides.forEach((c, i) => {
-        let vc = wraps[i].querySelector("canvas"),
-            context = vc.getContext("2d");
-        context.clearRect(0, 0, vc.width, vc.height);
-        context.drawImage(c, 0, 0);
-        vc._geometry = c._geometry;
-        wraps[i].querySelector(".tag").textContent =
-            res.slides.length > 1 ? (res.lead && i === 0 ? "full view" : `slide ${i + 1}/${res.slides.length}`) : "";
-    });
+    let src = previewSourceFor(post, settings, PREVIEW_U);
+    let res = composePost(post, posts, settings, src, PREVIEW_U);
+    let wraps = fillSlides(res.slides, (i) =>
+        res.slides.length > 1 ? (res.lead && i === 0 ? "full view" : `slide ${i + 1}/${res.slides.length}`) : ""
+    );
     drawGuide(wraps, settings);
     layoutSlides();
-    stageInfo(res);
-    syncItemBar();
+    stageInfo(res, post);
+    syncItemBar(post, settings);
 }
 
 function drawGuide(wraps, settings) {
@@ -4538,7 +5965,7 @@ function drawGuide(wraps, settings) {
             g.remove();
         }
     });
-    if (!state.guide || !wraps.length) {
+    if (!state.guide || !wraps.length || settings.platform !== "instagram") {
         return;
     }
     let c = wraps[0].querySelector("canvas"),
@@ -4550,32 +5977,12 @@ function drawGuide(wraps, settings) {
     wraps[0].append(
         makeElement(
             "div",
-            {
-                class: "guide"
-            },
-            makeElement("div", {
-                class: "sh",
-                style: `left:0;width:${side}%`
-            }),
-            makeElement("div", {
-                class: "sh",
-                style: `right:0;width:${side}%`
-            }),
-            makeElement("div", {
-                class: "ln",
-                style: `left:${side}%`
-            }),
-            makeElement("div", {
-                class: "ln",
-                style: `left:${100 - side}%`
-            }),
-            makeElement(
-                "span",
-                {
-                    class: "gl"
-                },
-                "grid thumbnail"
-            )
+            { class: "guide" },
+            makeElement("div", { class: "sh", style: `left:0;width:${side}%` }),
+            makeElement("div", { class: "sh", style: `right:0;width:${side}%` }),
+            makeElement("div", { class: "ln", style: `left:${side}%` }),
+            makeElement("div", { class: "ln", style: `left:${100 - side}%` }),
+            makeElement("span", { class: "gl" }, "grid thumbnail")
         )
     );
 }
@@ -4608,67 +6015,101 @@ function layoutSlides() {
 
 new ResizeObserver(() => layoutSlides()).observe(slidesEl);
 
+let MULTI_ICON =
+    '<svg viewBox="0 0 24 24" fill="#fff"><path d="M7 3h11a3 3 0 0 1 3 3v11h-2V6a1 1 0 0 0-1-1H7z"/><rect x="3" y="7" width="14" height="14" rx="2.5"/></svg>';
+
+let gridDragFrom = -1;
+
 async function renderGrid() {
-    let wrap = $("#gridwrap"),
-        settings = currentSettings();
+    let wrap = $("#gridwrap");
     stageInfo();
-    await ensureFonts(settings);
     let name = profile().name;
-    let grid = makeElement("div", {
-        class: "iggrid"
-    });
-    let order = items.map((_, i) => i);
+    let posts = buildPosts();
+    let grid = makeElement("div", { class: "iggrid" });
+    let order = posts.map((post) => post.number);
     if (state.newestFirst) {
         order.reverse();
     }
-    for (let i of order) {
-        let item = items[i];
-        let res = compose(item, i, items.length, settings, prevSrc(item), 300);
-        let c = res.slides[0];
+    let current = postFor(currentIndex, posts);
+    for (let number of order) {
+        let post = posts[number],
+            settings = settingsFor(post.item);
+        await ensureFonts(settings);
+        let res = composePost(post, posts, settings, previewSourceFor(post, settings, 300), 300);
         let cell = makeElement(
             "div",
             {
-                class: "cell" + (i === currentIndex ? " cur" : ""),
-                title: `${i + 1}. ${item.name}`,
+                class: "cell" + (current && current.number === number ? " cur" : ""),
+                title: `Post ${number + 1}: ${post.item.name}`,
+                draggable: "true",
                 onclick: () => {
-                    currentIndex = i;
+                    currentIndex = post.index;
                     renderStrip();
                     setTab("post");
                 }
             },
-            c
+            res.slides[0]
         );
-        if (res.slides.length > 1) {
-            cell.append(
-                makeElement("span", {
-                    class: "multi"
-                })
-            );
+        if (res.slides.length > 1 || isGroup(post)) {
+            let badge = makeElement("span", { class: "multi" });
+            badge.innerHTML = MULTI_ICON;
+            cell.append(badge);
         }
-        if (res.slides.length > 1) {
-            $(".multi", cell).innerHTML =
-                '<svg viewBox="0 0 24 24" fill="#fff"><path d="M7 3h11a3 3 0 0 1 3 3v11h-2V6a1 1 0 0 0-1-1H7z"/><rect x="3" y="7" width="14" height="14" rx="2.5"/></svg>';
-        }
+        cell.addEventListener("dragstart", (e) => {
+            gridDragFrom = number;
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(number));
+        });
+        cell.addEventListener("dragover", (e) => {
+            if (gridDragFrom < 0) {
+                return;
+            }
+            e.preventDefault();
+            cell.classList.add("over");
+        });
+        cell.addEventListener("dragleave", () => cell.classList.remove("over"));
+        cell.addEventListener("drop", (e) => {
+            if (gridDragFrom < 0) {
+                return;
+            }
+            e.preventDefault();
+            e.stopPropagation();
+            movePost(gridDragFrom, number);
+            gridDragFrom = -1;
+        });
+        cell.addEventListener("dragend", () => {
+            gridDragFrom = -1;
+        });
         grid.append(cell);
     }
-    let pad = (3 - (items.length % 3)) % 3;
-    for (let i = 0; i < pad + (items.length ? 3 : 6); i++) {
-        grid.append(
-            makeElement("div", {
-                class: "cell ph"
-            })
+    // the posts that are already on the account
+    for (let existing of existingPosts) {
+        let img = makeElement("img", { src: existing.url, alt: "" });
+        let remove = makeElement(
+            "button",
+            {
+                class: "x",
+                title: "Remove",
+                onclick: (e) => {
+                    e.stopPropagation();
+                    removeExisting(existing.id);
+                }
+            },
+            "×"
         );
+        grid.append(makeElement("div", { class: "cell existing", title: "Already posted" }, img, remove));
+    }
+    let shown = posts.length + existingPosts.length;
+    let pad = (3 - (shown % 3)) % 3;
+    for (let i = 0; i < pad + (shown ? 3 : 6); i++) {
+        grid.append(makeElement("div", { class: "cell ph" }));
     }
     let tog = makeElement(
         "label",
-        {
-            class: "tog"
-        },
+        { class: "tog" },
         makeElement(
             "span",
-            {
-                class: "switch"
-            },
+            { class: "switch" },
             makeElement("input", {
                 type: "checkbox",
                 onchange: (e) => {
@@ -4679,66 +6120,58 @@ async function renderGrid() {
             }),
             makeElement("i")
         ),
-        "Newest first (as posted)"
+        "Newest first"
     );
     $("input", tog).checked = state.newestFirst;
+    let addExisting = makeElement(
+        "button",
+        {
+            class: "btn sm",
+            onclick: () => $("#existingIn").click()
+        },
+        "+ Your current posts"
+    );
     wrap.replaceChildren(
         makeElement(
             "div",
-            {
-                class: "gridopts"
-            },
-            makeElement("span", {}, items.length ? "Thumbnails are a 3:4 centre crop of slide 1" : "Add photos to see your grid"),
+            { class: "gridopts" },
+            makeElement(
+                "span",
+                {},
+                posts.length ? "Drag tiles to reorder. Thumbnails are a 3:4 centre crop of slide 1." : "Add photos to see your grid"
+            ),
             tog
         ),
         makeElement(
             "div",
-            {
-                class: "igprofile"
-            },
+            { class: "gridopts" },
+            makeElement(
+                "span",
+                {},
+                existingPosts.length
+                    ? `${existingPosts.length} existing post${existingPosts.length === 1 ? "" : "s"} below the new ones`
+                    : "Add screenshots or exports of what's already posted, newest first, to see how it all fits"
+            ),
+            addExisting
+        ),
+        makeElement(
+            "div",
+            { class: "igprofile" },
             makeElement(
                 "div",
-                {
-                    class: "ighead"
-                },
-                makeElement(
-                    "div",
-                    {
-                        class: "avatar"
-                    },
-                    (name.replace(/^@/, "")[0] || "?").toUpperCase()
-                ),
+                { class: "ighead" },
+                makeElement("div", { class: "avatar" }, (name.replace(/^@/, "")[0] || "?").toUpperCase()),
                 makeElement(
                     "div",
                     {},
-                    makeElement(
-                        "div",
-                        {
-                            class: "nm"
-                        },
-                        name.replace(/^@/, "")
-                    ),
-                    makeElement(
-                        "div",
-                        {
-                            class: "st"
-                        },
-                        `${items.length} new post${items.length === 1 ? "" : "s"}`
-                    )
+                    makeElement("div", { class: "nm" }, name.replace(/^@/, "")),
+                    makeElement("div", { class: "st" }, `${posts.length} new · ${existingPosts.length} posted`)
                 )
             ),
             makeElement(
                 "div",
-                {
-                    class: "igtabs"
-                },
-                makeElement(
-                    "span",
-                    {
-                        class: "on"
-                    },
-                    "▦"
-                ),
+                { class: "igtabs" },
+                makeElement("span", { class: "on" }, "▦"),
                 makeElement("span", {}, "▷"),
                 makeElement("span", {}, "◎")
             ),
@@ -4763,49 +6196,21 @@ function icon(k) {
 
 async function renderFeed() {
     let wrap = $("#feedwrap"),
-        item = items[currentIndex],
-        settings = currentSettings();
+        item = items[currentIndex];
     stageInfo();
     if (!item) {
-        wrap.replaceChildren(
-            makeElement(
-                "p",
-                {
-                    class: "muted"
-                },
-                "Add photos to preview the feed."
-            )
-        );
+        wrap.replaceChildren(makeElement("p", { class: "muted" }, "Add photos to preview the feed."));
         return;
     }
+    let posts = buildPosts(),
+        post = postFor(currentIndex, posts),
+        settings = settingsFor(post.item);
     await ensureFonts(settings);
-    let res = compose(item, currentIndex, items.length, settings, prevSrc(item), 540);
+    let res = composePost(post, posts, settings, previewSourceFor(post, settings, 540), 540);
     let name = profile().name.replace(/^@/, "");
-    let car = makeElement(
-        "div",
-        {
-            class: "fcar"
-        },
-        ...res.slides
-    );
-    let count = makeElement(
-        "span",
-        {
-            class: "fcount"
-        },
-        `1/${res.slides.length}`
-    );
-    let dots = makeElement(
-        "div",
-        {
-            class: "fdots"
-        },
-        ...res.slides.map((_, i) =>
-            makeElement("i", {
-                class: i ? "" : "on"
-            })
-        )
-    );
+    let car = makeElement("div", { class: "fcar" }, ...res.slides);
+    let count = makeElement("span", { class: "fcount" }, `1/${res.slides.length}`);
+    let dots = makeElement("div", { class: "fdots" }, ...res.slides.map((_, i) => makeElement("i", { class: i ? "" : "on" })));
     car.addEventListener(
         "scroll",
         () => {
@@ -4813,69 +6218,66 @@ async function renderFeed() {
             count.textContent = `${i + 1}/${res.slides.length}`;
             [...dots.children].forEach((d, j) => d.classList.toggle("on", j === i));
         },
-        {
-            passive: true
-        }
+        { passive: true }
     );
+    let caption = captionFor(post, posts, settings);
+    let captionBox = makeElement("div", { class: "fcap" }, makeElement("b", {}, name));
+    captionBox.append(document.createTextNode(caption));
     wrap.replaceChildren(
         makeElement(
             "div",
-            {
-                class: "phone"
-            },
+            { class: "phone" },
             makeElement(
                 "div",
-                {
-                    class: "fhead"
-                },
-                makeElement(
-                    "div",
-                    {
-                        class: "avatar"
-                    },
-                    (name[0] || "?").toUpperCase()
-                ),
+                { class: "fhead" },
+                makeElement("div", { class: "avatar" }, (name[0] || "?").toUpperCase()),
                 makeElement("span", {}, name),
-                makeElement(
-                    "span",
-                    {
-                        class: "more"
-                    },
-                    "•••"
-                )
+                makeElement("span", { class: "more" }, "•••")
             ),
+            makeElement("div", { class: "fcarw" }, car, res.slides.length > 1 ? count : null),
             makeElement(
                 "div",
-                {
-                    class: "fcarw"
-                },
-                car,
-                res.slides.length > 1 ? count : null
-            ),
-            makeElement(
-                "div",
-                {
-                    class: "fact"
-                },
+                { class: "fact" },
                 icon("heart"),
                 icon("comment"),
                 icon("send"),
                 res.slides.length > 1 ? dots : null,
-                makeElement("span", {
-                    class: "sp"
-                }),
+                makeElement("span", { class: "sp" }),
                 icon("save")
             ),
-            makeElement(
-                "div",
-                {
-                    class: "fcap"
-                },
-                makeElement("b", {}, name),
-                item.title || ""
-            )
+            captionBox
         )
     );
+}
+
+async function renderStory() {
+    let wrap = $("#storywrap"),
+        item = items[currentIndex];
+    stageInfo();
+    if (!item) {
+        wrap.replaceChildren(makeElement("p", { class: "muted" }, "Add photos to preview a story."));
+        return;
+    }
+    let posts = buildPosts(),
+        post = postFor(currentIndex, posts),
+        settings = settingsFor(post.item);
+    await ensureFonts(settings);
+    let src = previewSourceFor(post, settings, 540);
+    let res = composePost(post, posts, settings, src, 540);
+    let story = composeStory(post, posts, settings, src, res.slides[0], 540);
+    let zone = story._stickerZone;
+    let sticker = makeElement("div", {
+        class: "sticker",
+        style: `left:${(zone.x / story.width) * 100}%;top:${(zone.y / story.height) * 100}%;width:${(zone.w / story.width) * 100}%;height:${(Math.max(0, zone.h) / story.height) * 100}%`
+    });
+    sticker.textContent = "space for the post sticker";
+    let options = makeElement(
+        "div",
+        { class: "gridopts" },
+        makeElement("span", {}, "Story canvas: 1080×1920. The dashed box only shows here."),
+        makeElement("button", { class: "btn sm", onclick: () => saveStory() }, "Save story")
+    );
+    wrap.replaceChildren(options, makeElement("div", { class: "storyphone" }, story, sticker));
 }
 
 function setTab(t) {
@@ -4884,8 +6286,10 @@ function setTab(t) {
     $("#view-post").hidden = t !== "post";
     $("#view-grid").hidden = t !== "grid";
     $("#view-feed").hidden = t !== "feed";
+    $("#view-story").hidden = t !== "story";
     schedule();
 }
+
 
 $("#tabs").addEventListener("click", (e) => {
     let b = e.target.closest("button[data-tab]");
@@ -4915,25 +6319,36 @@ function pointerDistance() {
 }
 slidesEl.addEventListener("pointerdown", (e) => {
     let c = e.target.closest(".slide canvas");
-    if (!c || !currentItem()) {
+    if (!c || !currentItem() || showOriginal) {
+        return;
+    }
+    let post = postFor(currentIndex);
+    if (post && post.item.lock) {
         return;
     }
     e.preventDefault();
     try {
         slidesEl.setPointerCapture(e.pointerId);
-    } catch (err) {}
+    }
+    catch (err) {}
     ptrs.set(e.pointerId, {
         x: e.clientX,
         y: e.clientY
     });
     if (!drag) {
+        let cell = memberAt(c, e.clientX, e.clientY);
         drag = {
-            idx: [...slidesIn.children].indexOf(c.parentNode)
+            idx: [...slidesIn.children].indexOf(c.parentNode),
+            member: cell ? cell.member : null
         };
+        if (cell && items.indexOf(cell.member) >= 0 && items.indexOf(cell.member) !== currentIndex) {
+            currentIndex = items.indexOf(cell.member);
+            renderStrip();
+        }
     }
     if (ptrs.size === 2) {
         drag.pinch0 = pointerDistance();
-        drag.z0 = currentItem().zoom;
+        drag.z0 = (drag.member || currentItem()).zoom;
     }
 });
 slidesEl.addEventListener("pointermove", (e) => {
@@ -4950,9 +6365,27 @@ slidesEl.addEventListener("pointermove", (e) => {
             y: e.clientY
         };
     ptrs.set(e.pointerId, now);
+    let target = drag.member || item;
     if (ptrs.size >= 2) {
         if (drag.pinch0) {
-            item.zoom = clamp((drag.z0 * pointerDistance()) / drag.pinch0, 0.5, 4);
+            target.zoom = clamp((drag.z0 * pointerDistance()) / drag.pinch0, drag.member ? 1 : 0.5, 4);
+        }
+    }
+    else if (drag.member) {
+        // inside a multi-photo post: move the photo within its cell
+        let c = slidesIn.children[drag.idx]?.querySelector("canvas");
+        let cell = c && c._cells ? c._cells.find((entry) => entry.member === drag.member) : null;
+        if (!cell || !c.clientWidth) {
+            return;
+        }
+        let r = c.width / c.clientWidth / c._geometry.sc;
+        let ex = cell.w - cell.dw,
+            ey = cell.h - cell.dh;
+        if (Math.abs(ex) > 1) {
+            target.fx = clamp(target.fx + ((now.x - prev.x) * r) / ex, 0, 1);
+        }
+        if (Math.abs(ey) > 1) {
+            target.fy = clamp(target.fy + ((now.y - prev.y) * r) / ey, 0, 1);
         }
     }
     else {
@@ -4992,8 +6425,13 @@ slidesEl.addEventListener(
             return;
         }
         e.preventDefault();
-        let item = currentItem();
-        item.zoom = clamp(item.zoom * Math.exp(-e.deltaY * 0.0015), 0.5, 4);
+        let post = postFor(currentIndex);
+        if (post && post.item.lock) {
+            return;
+        }
+        let cell = memberAt(e.target.closest(".slide canvas"), e.clientX, e.clientY);
+        let target = cell ? cell.member : currentItem();
+        target.zoom = clamp(target.zoom * Math.exp(-e.deltaY * 0.0015), cell ? 1 : 0.5, 4);
         schedule();
     },
     {
@@ -5065,7 +6503,24 @@ window.addEventListener("paste", (e) => {
 
 window.addEventListener("keydown", (e) => {
     let t = e.target;
-    if (t.matches("input,textarea,select") || e.metaKey || e.ctrlKey || e.altKey) {
+    let typing = t.matches("input,textarea,select");
+    if ((e.metaKey || e.ctrlKey) && !typing) {
+        let key = e.key.toLowerCase();
+        if (key === "z" && !e.shiftKey) {
+            undo();
+            e.preventDefault();
+        }
+        else if ((key === "z" && e.shiftKey) || key === "y") {
+            redo();
+            e.preventDefault();
+        }
+        return;
+    }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+    }
+    if (e.key === "\\" && !e.repeat) {
+        setOriginal(true);
         return;
     }
     if (e.key === "ArrowLeft") {
@@ -5079,22 +6534,449 @@ window.addEventListener("keydown", (e) => {
 });
 
 $("#saveOne").addEventListener("click", () => {
-    if (currentIndex >= 0) {
+    let post = postFor(currentIndex);
+    if (post) {
         saveFiles(
-            [currentIndex],
-            `${slug(currentSettings().prefix || profile().name)}_${String(currentIndex + 1).padStart(2, "0")}.zip`
+            [post.number],
+            `${slug(currentSettings().prefix || profile().name)}_${String(post.number + 1).padStart(2, "0")}.zip`
         );
     }
 });
 
 $("#saveAll").addEventListener("click", () =>
     saveFiles(
-        items.map((_, i) => i),
+        buildPosts().map((post) => post.number),
         `${slug(currentSettings().prefix || profile().name)}_${stamp()}.zip`
     )
 );
 
 $("#shareBtn").addEventListener("click", share);
+
+
+
+// Saved queue (IndexedDB)
+// Photos, their crops and the "already posted" grid tiles survive a reload. Settings stay in localStorage.
+let DB_NAME = "matte";
+
+let DB_VERSION = 1;
+
+let DB_STORES = ["photos", "existing", "inbox", "meta"];
+
+let dbPromise = null;
+
+function openDatabase() {
+    if (!("indexedDB" in window)) {
+        return Promise.resolve(null);
+    }
+    if (!dbPromise) {
+        dbPromise = new Promise((resolve) => {
+            let request = indexedDB.open(DB_NAME, DB_VERSION);
+            request.onupgradeneeded = () => {
+                let db = request.result;
+                for (let name of DB_STORES) {
+                    if (!db.objectStoreNames.contains(name)) {
+                        db.createObjectStore(name, { keyPath: "id" });
+                    }
+                }
+            };
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => resolve(null);
+        });
+    }
+    return dbPromise;
+}
+
+async function dbRun(storeName, mode, action) {
+    let db = await openDatabase();
+    if (!db) {
+        return null;
+    }
+    return new Promise((resolve) => {
+        let tx;
+        try {
+            tx = db.transaction(storeName, mode);
+        }
+        catch (e) {
+            resolve(null);
+            return;
+        }
+        let request = action(tx.objectStore(storeName));
+        tx.oncomplete = () => resolve(request && "result" in request ? request.result : null);
+        tx.onerror = () => resolve(null);
+        tx.onabort = () => resolve(null);
+    });
+}
+
+function storePhoto(item) {
+    if (!state.keepPhotos) {
+        return;
+    }
+    dbRun("photos", "readwrite", (store) => store.put({ id: item.id, file: item.file }));
+}
+
+function queueRecord() {
+    return {
+        id: "queue",
+        order: items.map((item) => item.id),
+        items: items.map((item) => ({
+            id: item.id,
+            name: item.name,
+            rot: item.rot,
+            zoom: item.zoom,
+            fx: item.fx,
+            fy: item.fy,
+            split: item.split,
+            layout: item.layout,
+            lock: item.lock,
+            title: item.title,
+            place: item.place
+        }))
+    };
+}
+
+let persistT;
+
+let persistedQueue = "";
+
+function persistQueueSoon() {
+    if (!state.keepPhotos) {
+        return;
+    }
+    clearTimeout(persistT);
+    persistT = setTimeout(persistQueue, 800);
+}
+
+async function persistQueue() {
+    let record = queueRecord();
+    let text = JSON.stringify(record);
+    if (text === persistedQueue) {
+        return;
+    }
+    persistedQueue = text;
+    await dbRun("meta", "readwrite", (store) => store.put(record));
+    let keys = (await dbRun("photos", "readonly", (store) => store.getAllKeys())) || [];
+    let wanted = new Set(record.order);
+    await dbRun("photos", "readwrite", (store) => {
+        for (let key of keys) {
+            if (!wanted.has(key)) {
+                store.delete(key);
+            }
+        }
+        for (let item of items) {
+            if (!keys.includes(item.id)) {
+                store.put({ id: item.id, file: item.file });
+            }
+        }
+        return null;
+    });
+}
+
+async function restoreQueue() {
+    if (!state.keepPhotos) {
+        return;
+    }
+    let record = await dbRun("meta", "readonly", (store) => store.get("queue"));
+    let photos = (await dbRun("photos", "readonly", (store) => store.getAll())) || [];
+    if (record && record.order && record.order.length && photos.length) {
+        let files = new Map(photos.map((photo) => [photo.id, photo.file]));
+        let saved = new Map((record.items || []).map((meta) => [meta.id, meta]));
+        let order = record.order.filter((id) => files.has(id));
+        showProgress(0, `Restoring ${order.length} photo${order.length === 1 ? "" : "s"}…`);
+        for (let i = 0; i < order.length; i++) {
+            try {
+                let item = await createItem(files.get(order[i]), order[i]);
+                Object.assign(item, saved.get(order[i]) || {});
+                if (item.rot) {
+                    item.thumb = thumbURL(prevSrc(item));
+                    item.palette = dominantColors(prevSrc(item));
+                }
+                items.push(item);
+                itemPool.set(item.id, item);
+            }
+            catch (e) {}
+            showProgress((i + 1) / order.length, `Restoring ${i + 1}/${order.length}…`);
+        }
+        showProgress(-1);
+        if (items.length) {
+            currentIndex = 0;
+        }
+        persistedQueue = JSON.stringify(queueRecord());
+    }
+    let existing = (await dbRun("existing", "readonly", (store) => store.getAll())) || [];
+    existing.sort((a, b) => a.order - b.order);
+    for (let entry of existing) {
+        existingPosts.push({ id: entry.id, file: entry.file, order: entry.order, url: URL.createObjectURL(entry.file) });
+    }
+}
+
+async function clearLibrary() {
+    for (let name of ["photos", "existing", "meta"]) {
+        await dbRun(name, "readwrite", (store) => store.clear());
+    }
+    persistedQueue = "";
+}
+
+// Photos shared into the installed app from the phone's share sheet land here (see sw.js)
+async function takeSharedPhotos() {
+    let params = new URLSearchParams(location.search);
+    if (!params.has("shared")) {
+        return;
+    }
+    history.replaceState(null, "", location.pathname);
+    let entries = (await dbRun("inbox", "readonly", (store) => store.getAll())) || [];
+    await dbRun("inbox", "readwrite", (store) => store.clear());
+    let files = entries.map((entry) => entry.file).filter(Boolean);
+    if (files.length) {
+        await addFiles(files);
+        toast(`Got ${files.length} photo${files.length === 1 ? "" : "s"} from the share sheet`);
+    }
+}
+
+
+
+// Already-posted tiles for the grid planner
+let existingPosts = [];
+
+async function addExisting(list) {
+    let files = [...list].filter((f) => (f.type || "").startsWith("image/"));
+    let start = existingPosts.length ? Math.max(...existingPosts.map((e) => e.order)) + 1 : 0;
+    files.forEach((file, i) => {
+        let entry = { id: uid(), file, order: start + i, url: URL.createObjectURL(file) };
+        existingPosts.push(entry);
+        if (state.keepPhotos) {
+            dbRun("existing", "readwrite", (store) => store.put({ id: entry.id, file: entry.file, order: entry.order }));
+        }
+    });
+    schedule();
+}
+
+function removeExisting(id) {
+    let i = existingPosts.findIndex((entry) => entry.id === id);
+    if (i < 0) {
+        return;
+    }
+    URL.revokeObjectURL(existingPosts[i].url);
+    existingPosts.splice(i, 1);
+    dbRun("existing", "readwrite", (store) => store.delete(id));
+    schedule();
+}
+
+function movePost(fromNumber, toNumber) {
+    let posts = buildPosts();
+    let from = posts[fromNumber],
+        to = posts[toNumber];
+    if (!from || !to || from === to) {
+        return;
+    }
+    let selected = items[currentIndex];
+    let block = items.splice(from.index, from.members.length);
+    let target = items.indexOf(to.item);
+    let insertAt = fromNumber < toNumber ? target + to.members.length : target;
+    items.splice(insertAt, 0, ...block);
+    currentIndex = Math.max(0, items.indexOf(selected));
+    renderStrip();
+    schedule();
+}
+
+
+
+// Undo / redo
+let undoStack = [];
+
+let undoAt = -1;
+
+let undoLast = "";
+
+let restoring = false;
+
+let rememberT;
+
+function snapshot() {
+    return JSON.stringify({
+        profiles: state.profiles,
+        active: state.active,
+        items: items.map((item) => ({
+            id: item.id,
+            rot: item.rot,
+            zoom: item.zoom,
+            fx: item.fx,
+            fy: item.fy,
+            split: item.split,
+            layout: item.layout,
+            lock: item.lock,
+            title: item.title,
+            place: item.place
+        }))
+    });
+}
+
+function rememberSoon() {
+    if (restoring) {
+        return;
+    }
+    clearTimeout(rememberT);
+    rememberT = setTimeout(remember, 350);
+}
+
+function remember() {
+    let snap = snapshot();
+    if (snap === undoLast) {
+        return;
+    }
+    undoStack = undoStack.slice(0, undoAt + 1);
+    undoStack.push(snap);
+    if (undoStack.length > 60) {
+        undoStack.shift();
+    }
+    undoAt = undoStack.length - 1;
+    undoLast = snap;
+    persistQueueSoon();
+    updateUndoButtons();
+}
+
+function restoreSnapshot(snap) {
+    restoring = true;
+    let data = JSON.parse(snap);
+    let selected = items[currentIndex];
+    state.profiles = data.profiles;
+    state.active = data.active;
+    items.length = 0;
+    for (let meta of data.items) {
+        let item = itemPool.get(meta.id);
+        if (!item) {
+            continue;
+        }
+        let turned = item.rot !== meta.rot;
+        Object.assign(item, meta);
+        if (turned) {
+            item.thumb = thumbURL(prevSrc(item));
+            item.palette = dominantColors(prevSrc(item));
+        }
+        items.push(item);
+    }
+    currentIndex = selected && items.includes(selected) ? items.indexOf(selected) : Math.min(currentIndex, items.length - 1);
+    undoLast = snap;
+    save();
+    renderProfiles();
+    syncControls();
+    renderStrip();
+    schedule();
+    persistQueueSoon();
+    updateUndoButtons();
+    setTimeout(() => {
+        restoring = false;
+    }, 400);
+}
+
+function undo() {
+    if (undoAt > 0) {
+        undoAt--;
+        restoreSnapshot(undoStack[undoAt]);
+    }
+}
+
+function redo() {
+    if (undoAt < undoStack.length - 1) {
+        undoAt++;
+        restoreSnapshot(undoStack[undoAt]);
+    }
+}
+
+function updateUndoButtons() {
+    $("#undoBtn").disabled = undoAt <= 0;
+    $("#redoBtn").disabled = undoAt >= undoStack.length - 1;
+}
+
+$("#undoBtn").addEventListener("click", undo);
+
+$("#keepTog").addEventListener("change", async (e) => {
+    state.keepPhotos = e.target.checked;
+    save();
+    if (state.keepPhotos) {
+        items.forEach((item) => storePhoto(item));
+        existingPosts.forEach((entry) =>
+            dbRun("existing", "readwrite", (store) => store.put({ id: entry.id, file: entry.file, order: entry.order }))
+        );
+        persistQueue();
+        toast("Photos will still be here next time you open MATTE");
+    }
+    else {
+        await clearLibrary();
+        toast("Saved photos cleared. The queue now only lives until you close the tab");
+    }
+});
+
+$("#redoBtn").addEventListener("click", redo);
+
+
+
+// Before / after
+let showOriginal = false;
+
+function setOriginal(on) {
+    if (showOriginal === on) {
+        return;
+    }
+    showOriginal = on;
+    $("#origBtn").classList.toggle("on", on);
+    schedule();
+}
+
+$("#origBtn").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    setOriginal(true);
+});
+
+$("#origBtn").addEventListener("pointerup", () => setOriginal(false));
+
+$("#origBtn").addEventListener("pointerleave", () => setOriginal(false));
+
+$("#origBtn").addEventListener("pointercancel", () => setOriginal(false));
+
+
+
+// Install as an app
+let installPrompt = null;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    $("#installBtn").hidden = false;
+});
+
+$("#installBtn").addEventListener("click", async () => {
+    $("#menu").open = false;
+    if (installPrompt) {
+        installPrompt.prompt();
+        await installPrompt.userChoice.catch(() => null);
+        installPrompt = null;
+        $("#installBtn").hidden = true;
+    }
+});
+
+function registerServiceWorker() {
+    let local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    if (!("serviceWorker" in navigator) || (location.protocol !== "https:" && !local)) {
+        return;
+    }
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+    if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+    }
+}
+
+
+
+window.addEventListener("keyup", (e) => {
+    if (e.key === "\\") {
+        setOriginal(false);
+    }
+});
+
+$("#existingIn").addEventListener("change", (e) => {
+    addExisting(e.target.files);
+    e.target.value = "";
+});
 
 
 
@@ -5125,8 +7007,19 @@ function showProgress(p, label) {
 
 
 // Boot
-renderProfiles();
-renderTemplates();
-buildControls();
-renderStrip();
-schedule();
+async function boot() {
+    renderProfiles();
+    renderTemplates();
+    buildControls();
+    $("#keepTog").checked = state.keepPhotos;
+    renderStrip();
+    schedule();
+    await restoreQueue();
+    await takeSharedPhotos();
+    renderStrip();
+    schedule();
+    remember();
+    registerServiceWorker();
+}
+
+boot();
