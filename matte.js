@@ -112,7 +112,17 @@ let RATIOS = {
     "1.91:1": 566 / 1080
 };
 
-let FONTS = ["Inter", "Space Grotesk", "IBM Plex Mono", "JetBrains Mono", "Instrument Serif", "Playfair Display", "system-ui"];
+let FONTS = [
+    "Inter",
+    "Space Grotesk",
+    "IBM Plex Mono",
+    "JetBrains Mono",
+    "Instrument Serif",
+    "Playfair Display",
+    "Caveat",
+    "Permanent Marker",
+    "system-ui"
+];
 
 let TOKENS = [
     "camera",
@@ -162,6 +172,129 @@ let TEXT_DEF = {
     shadow: false
 };
 
+let FRAME_DEF = {
+    type: "none",
+    tilt: 0,
+
+    // Floating card
+    cardColor: "#ffffff",
+    cardSize: 36,
+    cardBottom: 0,
+    cardRadius: 18,
+
+    // Keyline mat
+    lineCount: 1,
+    lineGap: 18,
+    lineWidth: 2,
+    lineColor: "#1a1a1a",
+
+    // Gallery frame
+    moulding: "black",
+    mouldingWidth: 38,
+    matColor: "#f7f5f0",
+    matWidth: 64,
+    matBottom: 0,
+    bevel: true,
+    glare: false,
+
+    // 35mm film strip and darkroom print
+    stock: "bw",
+    filmSize: 74,
+    filmVertical: false,
+    holes: true,
+    edgeText: "KODAK 400TX",
+    edgeInk: "auto",
+    frameNumbers: true,
+    carrierSize: 34,
+    carrierColor: "#0b0b0b",
+    roughness: 55,
+    notches: true,
+
+    // Instant film
+    instant: "600",
+    instantColor: "#fbfaf6",
+    instantText: "{title}",
+    instantFont: "Caveat",
+    instantSize: 46,
+    instantInk: "#2a2a2a",
+    instantFade: 0,
+
+    // Slide mount
+    slideColor: "#eeede8",
+    slideTop: "{film}",
+    slideBottom: "{date}  ·  {n}",
+    slideInk: "#5a5852",
+    slideRadius: 10,
+
+    // Deckle-edge print
+    deckleEdge: "scallop",
+    deckleColor: "#f6f2e8",
+    deckleSize: 44,
+    deckleWave: 18,
+    deckleTone: 0,
+
+    // Scrapbook
+    deco: "tape",
+    paperColor: "#ffffff",
+    paperSize: 30,
+    decoColor: "#e9dcae",
+    cornerColor: "#1b1b1b",
+    pinColor: "#d23b2a",
+
+    // Viewfinder
+    vfColor: "#ffffff",
+    vfWeight: 3,
+    vfGrid: true,
+    vfCenter: "box",
+    vfHud: true,
+    vfRec: true
+};
+
+let FRAME_TYPES = [
+    ["none", "None (plain border)"],
+    ["card", "Floating card"],
+    ["keyline", "Keyline mat"],
+    ["gallery", "Gallery frame"],
+    ["film", "35mm film strip"],
+    ["carrier", "Darkroom print"],
+    ["instant", "Instant film"],
+    ["slide", "Slide mount"],
+    ["deckle", "Deckle-edge print"],
+    ["scrapbook", "Scrapbook"],
+    ["viewfinder", "Viewfinder"]
+];
+
+let MOULDINGS = {
+    black: { base: "#161616", grain: 0, sheen: 0.1 },
+    white: { base: "#f1efea", grain: 0, sheen: 0.05 },
+    oak: { base: "#b4875a", grain: 0.22, sheen: 0.08 },
+    walnut: { base: "#5b3a25", grain: 0.28, sheen: 0.07 },
+    ash: { base: "#d6c4a3", grain: 0.16, sheen: 0.06 },
+    gold: { base: "#b8913f", metal: ["#7d5f22", "#f1dc8f", "#a8802f", "#e3c46d"] },
+    silver: { base: "#a3a8ad", metal: ["#6f7479", "#f2f3f4", "#8d9297", "#d9dcdf"] }
+};
+
+let FILM_STOCKS = {
+    color: { base: "#c46a2c", ink: "#3a1a06" },
+    bw: { base: "#121212", ink: "#f2b33d" },
+    slide: { base: "#0c0c0c", ink: "#ece6d4" }
+};
+
+let EDGE_INKS = {
+    amber: "#f2b33d",
+    white: "#ece6d4",
+    dark: "#2a1606"
+};
+
+// Photo window sizes relative to the window width (s = sides, t = top, b = bottom chin)
+let INSTANT_CARDS = {
+    600: { ar: 1, s: 0.057, t: 0.076, b: 0.278 },
+    square: { ar: 1, s: 0.081, t: 0.113, b: 0.274 },
+    mini: { ar: 46 / 62, s: 0.087, t: 0.152, b: 0.37 },
+    wide: { ar: 99 / 62, s: 0.045, t: 0.071, b: 0.172 },
+    go: { ar: 47 / 46, s: 0.074, t: 0.085, b: 0.35 }
+};
+
 let DEFAULTS = {
     aspect: "3:4",
     width: 1080,
@@ -181,6 +314,9 @@ let DEFAULTS = {
     grain: 0,
     split: "off",
     splitLead: false,
+    frame: {
+        ...FRAME_DEF
+    },
     cap: {
         ...TEXT_DEF
     },
@@ -211,6 +347,9 @@ let TEMPLATES = {
         sw: "#f4f2ee",
         s: {
             fit: "contain",
+            frame: {
+                type: "none"
+            },
             padX: 7,
             padTop: 7,
             padBottom: 15,
@@ -245,6 +384,9 @@ let TEMPLATES = {
         sw: "#0c0c0c",
         s: {
             fit: "contain",
+            frame: {
+                type: "none"
+            },
             padX: 6,
             padTop: 11,
             padBottom: 11,
@@ -283,34 +425,31 @@ let TEMPLATES = {
         sw: "#fbfaf6",
         s: {
             fit: "cover",
-            padX: 5.5,
-            padTop: 5.5,
-            padBottom: 24,
+            frame: {
+                type: "instant",
+                instant: "600",
+                instantColor: "#fbfaf6",
+                instantText: "{title}",
+                instantFont: "Caveat",
+                instantSize: 46,
+                instantInk: "#2a2a2a",
+                tilt: 0
+            },
+            padX: 9,
+            padTop: 9,
+            padBottom: 9,
             radius: 0,
-            shadow: 0,
+            shadow: 30,
             strokeW: 0,
             grain: 6,
             bgMode: "solid",
-            bgColor: "#fbfaf6",
-            cap: textStyle({
-                tpl: "{title}",
-                align: "left",
-                font: "Instrument Serif",
-                italic: true,
-                size: 56,
-                lh: 1.15,
-                color: "#1d1c1a",
-                opacity: 92
-            }),
-            sig: textStyle({
-                tpl: "{date}",
-                align: "right",
-                font: "IBM Plex Mono",
-                size: 21,
-                tracking: 4,
-                color: "#1d1c1a",
-                opacity: 50
-            })
+            bgColor: "#e8e4dc",
+            cap: {
+                on: false
+            },
+            sig: {
+                on: false
+            }
         }
     },
     ambient: {
@@ -318,6 +457,9 @@ let TEMPLATES = {
         sw: "linear-gradient(135deg,#7b8a9a,#3c4652)",
         s: {
             fit: "contain",
+            frame: {
+                type: "none"
+            },
             padX: 9,
             padTop: 9,
             padBottom: 9,
@@ -348,6 +490,9 @@ let TEMPLATES = {
         sw: "#8a7a68",
         s: {
             fit: "contain",
+            frame: {
+                type: "none"
+            },
             padX: 8,
             padTop: 8,
             padBottom: 14,
@@ -383,6 +528,9 @@ let TEMPLATES = {
         sw: "#000",
         s: {
             fit: "cover",
+            frame: {
+                type: "none"
+            },
             padX: 0,
             padTop: 0,
             padBottom: 0,
@@ -415,6 +563,9 @@ let TEMPLATES = {
         sw: "#e9e4d8",
         s: {
             fit: "contain",
+            frame: {
+                type: "none"
+            },
             padX: 8,
             padTop: 14,
             padBottom: 14,
@@ -446,6 +597,268 @@ let TEMPLATES = {
                 color: "#24221e",
                 opacity: 75
             })
+        }
+    },
+    film: {
+        name: "Film strip",
+        sw: "#121212",
+        s: {
+            fit: "cover",
+            frame: {
+                type: "film",
+                stock: "bw",
+                filmSize: 74,
+                filmVertical: false,
+                holes: true,
+                edgeText: "KODAK 400TX",
+                edgeInk: "auto",
+                frameNumbers: true,
+                tilt: 0
+            },
+            padX: 0,
+            padTop: 14,
+            padBottom: 14,
+            radius: 0,
+            shadow: 0,
+            strokeW: 0,
+            grain: 10,
+            bgMode: "solid",
+            bgColor: "#efece6",
+            cap: {
+                on: false
+            },
+            sig: textStyle({
+                tpl: "{handle}",
+                align: "right",
+                font: "IBM Plex Mono",
+                upper: true,
+                size: 20,
+                tracking: 10,
+                color: "#2a2826",
+                opacity: 70
+            })
+        }
+    },
+    museum: {
+        name: "Museum",
+        sw: "linear-gradient(135deg,#5b3a25,#b4875a)",
+        s: {
+            fit: "contain",
+            frame: {
+                type: "gallery",
+                moulding: "walnut",
+                mouldingWidth: 40,
+                matColor: "#f7f5f0",
+                matWidth: 62,
+                matBottom: 14,
+                bevel: true,
+                glare: true,
+                tilt: 0
+            },
+            padX: 6,
+            padTop: 8,
+            padBottom: 14,
+            radius: 0,
+            shadow: 45,
+            strokeW: 0,
+            grain: 0,
+            bgMode: "solid",
+            bgColor: "#e9e5de",
+            cap: {
+                on: false
+            },
+            sig: textStyle({
+                tpl: "{title}\n{camera}, {date}",
+                align: "left",
+                place: "center",
+                font: "Inter",
+                weight: 500,
+                size: 21,
+                lh: 1.5,
+                color: "#2b2a27",
+                opacity: 85
+            })
+        }
+    },
+    slide: {
+        name: "Slide mount",
+        sw: "#eeede8",
+        s: {
+            fit: "cover",
+            frame: {
+                type: "slide",
+                slideColor: "#eeede8",
+                slideTop: "{film}",
+                slideBottom: "{date}  ·  {n}",
+                slideInk: "#5a5852",
+                slideRadius: 10,
+                tilt: 0
+            },
+            padX: 8,
+            padTop: 8,
+            padBottom: 8,
+            radius: 0,
+            shadow: 28,
+            strokeW: 0,
+            grain: 0,
+            bgMode: "solid",
+            bgColor: "#232323",
+            cap: {
+                on: false
+            },
+            sig: {
+                on: false
+            }
+        }
+    },
+    print: {
+        name: "Darkroom print",
+        sw: "#0b0b0b",
+        s: {
+            fit: "contain",
+            frame: {
+                type: "carrier",
+                carrierColor: "#0b0b0b",
+                carrierSize: 30,
+                roughness: 55,
+                notches: true,
+                edgeText: "ILFORD HP5 PLUS",
+                edgeInk: "auto",
+                frameNumbers: true,
+                tilt: 0
+            },
+            padX: 9,
+            padTop: 9,
+            padBottom: 16,
+            radius: 0,
+            shadow: 0,
+            strokeW: 0,
+            grain: 14,
+            bgMode: "solid",
+            bgColor: "#f3f1eb",
+            cap: textStyle({
+                tpl: "№ {n}",
+                align: "left",
+                font: "IBM Plex Mono",
+                upper: true,
+                size: 20,
+                tracking: 10,
+                color: "#1c1b19"
+            }),
+            sig: textStyle({
+                tpl: "{date}",
+                align: "right",
+                font: "IBM Plex Mono",
+                upper: true,
+                size: 20,
+                tracking: 10,
+                color: "#1c1b19",
+                opacity: 60
+            })
+        }
+    },
+    vintage: {
+        name: "Vintage print",
+        sw: "#f6f2e8",
+        s: {
+            fit: "contain",
+            frame: {
+                type: "deckle",
+                deckleEdge: "scallop",
+                deckleColor: "#f6f2e8",
+                deckleSize: 40,
+                deckleWave: 18,
+                deckleTone: 45,
+                tilt: -2
+            },
+            padX: 9,
+            padTop: 9,
+            padBottom: 14,
+            radius: 0,
+            shadow: 35,
+            strokeW: 0,
+            grain: 10,
+            bgMode: "solid",
+            bgColor: "#3b342c",
+            cap: {
+                on: false
+            },
+            sig: textStyle({
+                tpl: "{place}, {year}",
+                align: "center",
+                font: "Playfair Display",
+                italic: true,
+                size: 30,
+                color: "#efe6d6",
+                opacity: 85
+            })
+        }
+    },
+    scrapbook: {
+        name: "Scrapbook",
+        sw: "#e9dcae",
+        s: {
+            fit: "contain",
+            frame: {
+                type: "scrapbook",
+                deco: "tape",
+                paperColor: "#ffffff",
+                paperSize: 26,
+                decoColor: "#e9dcae",
+                tilt: 2
+            },
+            padX: 10,
+            padTop: 12,
+            padBottom: 16,
+            radius: 0,
+            shadow: 30,
+            strokeW: 0,
+            grain: 8,
+            bgMode: "solid",
+            bgColor: "#d9d1c3",
+            cap: {
+                on: false
+            },
+            sig: textStyle({
+                tpl: "{title}",
+                align: "left",
+                font: "Permanent Marker",
+                size: 34,
+                color: "#2a2724",
+                opacity: 90
+            })
+        }
+    },
+    viewfinder: {
+        name: "Viewfinder",
+        sw: "#2b2b2b",
+        s: {
+            fit: "cover",
+            frame: {
+                type: "viewfinder",
+                vfColor: "#ffffff",
+                vfWeight: 3,
+                vfGrid: true,
+                vfCenter: "box",
+                vfHud: true,
+                vfRec: true,
+                tilt: 0
+            },
+            padX: 0,
+            padTop: 0,
+            padBottom: 0,
+            radius: 0,
+            shadow: 0,
+            strokeW: 0,
+            grain: 6,
+            bgMode: "solid",
+            bgColor: "#000000",
+            cap: {
+                on: false
+            },
+            sig: {
+                on: false
+            }
         }
     }
 };
@@ -993,13 +1406,45 @@ function layout(iw, ih, settings, item, slideWidth, n) {
     let px = (settings.padX / 100) * slideWidth,
         pt = (settings.padTop / 100) * slideWidth,
         pb = (settings.padBottom / 100) * slideWidth;
-    let box = {
+    let area = {
         x: px,
         y: pt,
         w: Math.max(1, W - 2 * px),
         h: Math.max(1, H - pt - pb)
     };
-    let base = settings.fit === "cover" ? Math.max(box.w / iw, box.h / ih) : Math.min(box.w / iw, box.h / ih);
+    let frameSettings = settings.frame || FRAME_DEF;
+    let photoWindow = frameWindow(frameSettings, iw, ih);
+    let box, card = null, insets = null;
+    if (photoWindow) {
+        // card-style frames: fit the whole card in the area, the photo fills the window
+        let ww = Math.min(area.w / (1 + 2 * photoWindow.s), area.h / (1 / photoWindow.ar + photoWindow.t + photoWindow.b));
+        let wh = ww / photoWindow.ar;
+        let cw = ww * (1 + 2 * photoWindow.s),
+            ch = wh + ww * (photoWindow.t + photoWindow.b);
+        card = {
+            x: area.x + (area.w - cw) / 2,
+            y: area.y + (area.h - ch) / 2,
+            w: cw,
+            h: ch
+        };
+        box = {
+            x: card.x + ww * photoWindow.s,
+            y: card.y + ww * photoWindow.t,
+            w: ww,
+            h: wh
+        };
+    }
+    else {
+        insets = frameInsets(frameSettings, k);
+        box = {
+            x: area.x + insets.l,
+            y: area.y + insets.t,
+            w: Math.max(1, area.w - insets.l - insets.r),
+            h: Math.max(1, area.h - insets.t - insets.b)
+        };
+    }
+    let cover = photoWindow ? true : settings.fit === "cover";
+    let base = cover ? Math.max(box.w / iw, box.h / ih) : Math.min(box.w / iw, box.h / ih);
     let sc = base * item.zoom;
     let dw = iw * sc,
         dh = ih * sc;
@@ -1015,6 +1460,7 @@ function layout(iw, ih, settings, item, slideWidth, n) {
         w: Math.max(0, x1 - x0),
         h: Math.max(0, y1 - y0)
     };
+    let outer = card || inflateRect(vis, insets.t, insets.r, insets.b, insets.l);
     return {
         W,
         H,
@@ -1022,13 +1468,15 @@ function layout(iw, ih, settings, item, slideWidth, n) {
         h,
         k,
         n,
+        area,
         box,
         sc,
         dx,
         dy,
         dw,
         dh,
-        vis
+        vis,
+        outer
     };
 }
 
@@ -1234,9 +1682,9 @@ function drawText(context, style, data, geometry) {
     let capH = context.measureText("H").actualBoundingBoxAscent || size * 0.72;
     let blockH = (lines.length - 1) * lh + capH;
     let visible =
-        geometry.vis.w > 0 && geometry.vis.h > 0
+        geometry.outer.w > 0 && geometry.outer.h > 0
             ? {
-                  ...geometry.vis
+                  ...geometry.outer
               }
             : {
                   ...geometry.box
@@ -1279,15 +1727,991 @@ function drawText(context, style, data, geometry) {
     context.restore();
 }
 
+// Frames
+function hashString(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+        h ^= text.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+}
+
+function seededRandom(seed) {
+    let a = seed >>> 0;
+    return function () {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function inflateRect(rect, top, right = top, bottom = top, left = right) {
+    return {
+        x: rect.x - left,
+        y: rect.y - top,
+        w: rect.w + left + right,
+        h: rect.h + top + bottom
+    };
+}
+
+function frameInsets(frameSettings, k) {
+    let f = frameSettings;
+    let all = (a) => ({ t: a, r: a, b: a, l: a });
+    switch (f.type) {
+        case "card": {
+            let a = f.cardSize * k;
+            return { t: a, r: a, b: a + f.cardBottom * k, l: a };
+        }
+        case "keyline": {
+            return all((f.lineGap + f.lineWidth) * f.lineCount * k);
+        }
+        case "gallery": {
+            let a = (f.mouldingWidth + f.matWidth) * k;
+            return { t: a, r: a, b: a + f.matBottom * k, l: a };
+        }
+        case "film": {
+            let band = f.filmSize * k,
+                side = band * 0.28;
+            if (f.filmVertical) {
+                return { t: side, r: band, b: side, l: band };
+            }
+            return { t: band, r: side, b: band, l: side };
+        }
+        case "carrier": {
+            return all(f.carrierSize * k);
+        }
+        case "deckle": {
+            return all(f.deckleSize * k);
+        }
+        case "scrapbook": {
+            return all(f.paperSize * k);
+        }
+        default: {
+            return all(0);
+        }
+    }
+}
+
+// Card-style frames have a fixed photo window inside the card
+function frameWindow(frameSettings, iw, ih) {
+    let f = frameSettings;
+    if (f.type === "instant") {
+        let variant = f.instant;
+        if (variant === "auto") {
+            let ar = iw / ih;
+            variant = ar > 1.15 ? "wide" : ar < 0.87 ? "mini" : "square";
+        }
+        return INSTANT_CARDS[variant] || INSTANT_CARDS[600];
+    }
+    if (f.type === "slide") {
+        if (iw >= ih) {
+            return { ar: 1.5, s: 0.194, t: 0.361, b: 0.361 };
+        }
+        return { ar: 2 / 3, s: 0.5417, t: 0.2917, b: 0.2917 };
+    }
+    return null;
+}
+
+function imageRadiusFor(settings, geometry) {
+    let f = settings.frame,
+        visible = geometry.vis,
+        limit = Math.min(visible.w / 2, visible.h / 2);
+    if (f.type === "slide") {
+        return Math.min(f.slideRadius * geometry.k, limit);
+    }
+    if (["none", "card", "keyline", "gallery", "scrapbook", "viewfinder"].includes(f.type)) {
+        return Math.min(settings.radius * geometry.k, limit);
+    }
+    return 0;
+}
+
+function tracePolygon(context, points) {
+    context.beginPath();
+    context.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) {
+        context.lineTo(points[i][0], points[i][1]);
+    }
+    context.closePath();
+}
+
+// The four mitred pieces between an outer and an inner rectangle
+function mitredSides(outer, inner) {
+    let o = outer,
+        i = inner;
+    return {
+        top: [
+            [o.x, o.y],
+            [o.x + o.w, o.y],
+            [i.x + i.w, i.y],
+            [i.x, i.y]
+        ],
+        right: [
+            [o.x + o.w, o.y],
+            [o.x + o.w, o.y + o.h],
+            [i.x + i.w, i.y + i.h],
+            [i.x + i.w, i.y]
+        ],
+        bottom: [
+            [o.x + o.w, o.y + o.h],
+            [o.x, o.y + o.h],
+            [i.x, i.y + i.h],
+            [i.x + i.w, i.y + i.h]
+        ],
+        left: [
+            [o.x, o.y + o.h],
+            [o.x, o.y],
+            [i.x, i.y],
+            [i.x, i.y + i.h]
+        ]
+    };
+}
+
+function traceDeckle(context, frameSettings, outer, k, seed) {
+    let f = frameSettings,
+        o = outer,
+        random = seededRandom(seed + 7);
+    let wave = Math.max(4, f.deckleWave * k);
+    let corners = [
+        [o.x, o.y],
+        [o.x + o.w, o.y],
+        [o.x + o.w, o.y + o.h],
+        [o.x, o.y + o.h]
+    ];
+    context.beginPath();
+    context.moveTo(o.x, o.y);
+    for (let side = 0; side < 4; side++) {
+        let [ax, ay] = corners[side],
+            [bx, by] = corners[(side + 1) % 4];
+        let length = Math.hypot(bx - ax, by - ay),
+            count = Math.max(1, Math.round(length / wave));
+        let ux = (bx - ax) / length,
+            uy = (by - ay) / length;
+        let nx = uy,
+            ny = -ux;
+        for (let i = 0; i < count; i++) {
+            let tEnd = (i + 1) / count,
+                tMid = (i + 0.5) / count;
+            let ex = ax + (bx - ax) * tEnd,
+                ey = ay + (by - ay) * tEnd;
+            let mx = ax + (bx - ax) * tMid,
+                my = ay + (by - ay) * tMid;
+            if (f.deckleEdge === "scallop") {
+                context.quadraticCurveTo(mx + nx * wave * 0.5, my + ny * wave * 0.5, ex, ey);
+            }
+            else {
+                let offset = (random() - 0.4) * wave * 0.55;
+                context.lineTo(mx + nx * offset, my + ny * offset);
+                if (i < count - 1) {
+                    let offsetEnd = (random() - 0.4) * wave * 0.4;
+                    context.lineTo(ex + nx * offsetEnd, ey + ny * offsetEnd);
+                }
+                else {
+                    context.lineTo(ex, ey);
+                }
+            }
+        }
+    }
+    context.closePath();
+}
+
+// The outline used for the drop shadow
+function traceFrameShape(context, frameSettings, geometry, seed) {
+    let f = frameSettings,
+        o = geometry.outer,
+        k = geometry.k;
+    switch (f.type) {
+        case "none":
+        case "viewfinder": {
+            traceRoundedRect(context, geometry.vis, geometry.imageRadius);
+            break;
+        }
+        case "card": {
+            traceRoundedRect(context, o, Math.min(f.cardRadius * k, o.w / 2, o.h / 2));
+            break;
+        }
+        case "instant": {
+            traceRoundedRect(context, o, o.w * 0.012);
+            break;
+        }
+        case "slide": {
+            traceRoundedRect(context, o, o.w * 0.05);
+            break;
+        }
+        case "deckle": {
+            traceDeckle(context, f, o, k, seed);
+            break;
+        }
+        default: {
+            traceRoundedRect(context, o, 0);
+        }
+    }
+}
+
+function applyTone(context, rect, amount, color) {
+    if (amount <= 0) {
+        return;
+    }
+    context.save();
+    context.beginPath();
+    context.rect(rect.x, rect.y, rect.w, rect.h);
+    context.clip();
+    context.globalAlpha = clamp(amount / 100, 0, 1);
+    context.globalCompositeOperation = "color";
+    context.fillStyle = color;
+    context.fillRect(rect.x, rect.y, rect.w, rect.h);
+    context.globalAlpha = clamp(amount / 100, 0, 1) * 0.22;
+    context.globalCompositeOperation = "source-over";
+    context.fillStyle = "#fff4e0";
+    context.fillRect(rect.x, rect.y, rect.w, rect.h);
+    context.restore();
+}
+
+function drawWoodGrain(context, rect, horizontal, strength, random, k) {
+    let across = horizontal ? rect.h : rect.w,
+        along = horizontal ? rect.w : rect.h;
+    let count = Math.max(6, Math.round(across / (2.2 * k)));
+    for (let i = 0; i < count; i++) {
+        let position = random() * across,
+            wobble = (1 + random() * 3) * k,
+            period = (80 + random() * 260) * k,
+            phase = random() * 6.28;
+        context.beginPath();
+        for (let s = 0; s <= along; s += 12 * k) {
+            let offset = position + Math.sin(s / period + phase) * wobble;
+            let x = horizontal ? rect.x + s : rect.x + offset,
+                y = horizontal ? rect.y + offset : rect.y + s;
+            if (s === 0) {
+                context.moveTo(x, y);
+            }
+            else {
+                context.lineTo(x, y);
+            }
+        }
+        let dark = random() < 0.7;
+        context.strokeStyle = dark ? `rgba(40,20,6,${strength * random()})` : `rgba(255,235,200,${strength * 0.6 * random()})`;
+        context.lineWidth = (0.5 + random() * 1.6) * k;
+        context.stroke();
+    }
+}
+
+function drawGallery(context, frameSettings, geometry, seed) {
+    let f = frameSettings,
+        k = geometry.k,
+        o = geometry.outer;
+    let mw = f.mouldingWidth * k;
+    let inner = { x: o.x + mw, y: o.y + mw, w: o.w - 2 * mw, h: o.h - 2 * mw };
+    context.fillStyle = f.matColor;
+    context.fillRect(inner.x, inner.y, inner.w, inner.h);
+    if (mw <= 0) {
+        return;
+    }
+    let moulding = MOULDINGS[f.moulding] || MOULDINGS.black;
+    let sides = mitredSides(o, inner);
+    let light = { top: 0.16, left: 0.06, right: -0.08, bottom: -0.2 };
+    let random = seededRandom(seed + 3);
+    for (let side of ["top", "right", "bottom", "left"]) {
+        let horizontal = side === "top" || side === "bottom";
+        let band =
+            side === "top"
+                ? { x: o.x, y: o.y, w: o.w, h: mw }
+                : side === "bottom"
+                  ? { x: o.x, y: o.y + o.h - mw, w: o.w, h: mw }
+                  : side === "left"
+                    ? { x: o.x, y: o.y, w: mw, h: o.h }
+                    : { x: o.x + o.w - mw, y: o.y, w: mw, h: o.h };
+        context.save();
+        tracePolygon(context, sides[side]);
+        context.clip();
+        // gradient runs from the outer edge to the inner lip
+        let g;
+        if (side === "top") {
+            g = context.createLinearGradient(0, band.y, 0, band.y + mw);
+        }
+        else if (side === "bottom") {
+            g = context.createLinearGradient(0, band.y + mw, 0, band.y);
+        }
+        else if (side === "left") {
+            g = context.createLinearGradient(band.x, 0, band.x + mw, 0);
+        }
+        else {
+            g = context.createLinearGradient(band.x + mw, 0, band.x, 0);
+        }
+        if (moulding.metal) {
+            g.addColorStop(0, moulding.metal[0]);
+            g.addColorStop(0.35, moulding.metal[1]);
+            g.addColorStop(0.62, moulding.metal[2]);
+            g.addColorStop(0.85, moulding.metal[3]);
+            g.addColorStop(1, moulding.metal[0]);
+            context.fillStyle = g;
+            context.fillRect(band.x, band.y, band.w, band.h);
+        }
+        else {
+            context.fillStyle = moulding.base;
+            context.fillRect(band.x, band.y, band.w, band.h);
+            if (moulding.grain) {
+                drawWoodGrain(context, band, horizontal, moulding.grain, random, k);
+            }
+            g.addColorStop(0, "rgba(0,0,0,0.18)");
+            g.addColorStop(0.3, `rgba(255,255,255,${moulding.sheen})`);
+            g.addColorStop(0.75, "rgba(0,0,0,0)");
+            g.addColorStop(1, "rgba(0,0,0,0.35)");
+            context.fillStyle = g;
+            context.fillRect(band.x, band.y, band.w, band.h);
+        }
+        let l = light[side];
+        context.fillStyle = l > 0 ? `rgba(255,255,255,${l})` : `rgba(0,0,0,${-l})`;
+        context.fillRect(band.x, band.y, band.w, band.h);
+        context.restore();
+    }
+    // shadow the moulding casts onto the mat
+    context.save();
+    context.beginPath();
+    context.rect(inner.x, inner.y, inner.w, inner.h);
+    context.clip();
+    context.beginPath();
+    let ring = inflateRect(inner, 60 * k);
+    context.rect(ring.x, ring.y, ring.w, ring.h);
+    context.rect(inner.x, inner.y, inner.w, inner.h);
+    context.shadowColor = "rgba(0,0,0,0.38)";
+    context.shadowBlur = 12 * k;
+    context.shadowOffsetY = 3 * k;
+    context.fillStyle = "#000";
+    context.fill("evenodd");
+    context.restore();
+}
+
+function drawGalleryOver(context, frameSettings, geometry) {
+    let f = frameSettings,
+        k = geometry.k,
+        visible = geometry.vis,
+        o = geometry.outer;
+    if (f.bevel && f.matWidth > 0) {
+        let bw = Math.max(2, 5 * k);
+        let sides = mitredSides(inflateRect(visible, bw), visible);
+        let tones = {
+            top: "rgba(255,255,255,0.96)",
+            left: "rgba(246,244,239,0.96)",
+            right: "rgba(222,219,212,0.96)",
+            bottom: "rgba(204,200,192,0.96)"
+        };
+        for (let side of ["top", "right", "bottom", "left"]) {
+            context.fillStyle = tones[side];
+            tracePolygon(context, sides[side]);
+            context.fill();
+        }
+    }
+    if (f.glare) {
+        let mw = f.mouldingWidth * k;
+        let inner = { x: o.x + mw, y: o.y + mw, w: o.w - 2 * mw, h: o.h - 2 * mw };
+        let g = context.createLinearGradient(inner.x, inner.y, inner.x + inner.w, inner.y + inner.h);
+        g.addColorStop(0, "rgba(255,255,255,0)");
+        g.addColorStop(0.38, "rgba(255,255,255,0.09)");
+        g.addColorStop(0.46, "rgba(255,255,255,0.02)");
+        g.addColorStop(0.6, "rgba(255,255,255,0.06)");
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        context.fillStyle = g;
+        context.fillRect(inner.x, inner.y, inner.w, inner.h);
+    }
+}
+
+function edgeInkFor(frameSettings) {
+    let f = frameSettings;
+    if (f.edgeInk && f.edgeInk !== "auto" && EDGE_INKS[f.edgeInk]) {
+        return EDGE_INKS[f.edgeInk];
+    }
+    if (f.type === "carrier") {
+        return EDGE_INKS.amber;
+    }
+    return (FILM_STOCKS[f.stock] || FILM_STOCKS.bw).ink;
+}
+
+function frameNumberLabel(data) {
+    let number = parseInt(data.n, 10);
+    if (isNaN(number)) {
+        number = 1;
+    }
+    return `${number}  ▸  ${number}A`;
+}
+
+function drawFilmStrip(context, frameSettings, geometry, data) {
+    let f = frameSettings,
+        k = geometry.k,
+        o = geometry.outer;
+    let stock = FILM_STOCKS[f.stock] || FILM_STOCKS.bw;
+    // drawn as a horizontal strip, then turned for vertical strips
+    let length = f.filmVertical ? o.h : o.w,
+        across = f.filmVertical ? o.w : o.h;
+    let layer = createCanvas(length, across),
+        lc = layer.getContext("2d");
+    let band = f.filmSize * k;
+    lc.fillStyle = stock.base;
+    lc.fillRect(0, 0, layer.width, layer.height);
+    if (f.stock === "color") {
+        let g = lc.createLinearGradient(0, 0, layer.width, 0);
+        g.addColorStop(0, "rgba(90,30,0,0.12)");
+        g.addColorStop(0.5, "rgba(255,200,140,0.06)");
+        g.addColorStop(1, "rgba(90,30,0,0.14)");
+        lc.fillStyle = g;
+        lc.fillRect(0, 0, layer.width, layer.height);
+    }
+    let holeH = band * 0.36,
+        holeW = holeH * 0.72,
+        pitch = holeH * 1.7;
+    let holeTop = band * 0.2,
+        holeBottom = across - band * 0.2 - holeH;
+    if (f.holes) {
+        lc.globalCompositeOperation = "destination-out";
+        lc.fillStyle = "#000";
+        for (let x = pitch * 0.35; x + holeW < length; x += pitch) {
+            traceRoundedRect(lc, { x, y: holeTop, w: holeW, h: holeH }, holeH * 0.18);
+            lc.fill();
+            traceRoundedRect(lc, { x, y: holeBottom, w: holeW, h: holeH }, holeH * 0.18);
+            lc.fill();
+        }
+        lc.globalCompositeOperation = "source-over";
+    }
+    // edge print sits between the perforations and the picture
+    let textCentre = f.holes ? holeTop + holeH + (band - holeTop - holeH) / 2 : band / 2;
+    let size = band * 0.17;
+    lc.fillStyle = edgeInkFor(f);
+    lc.font = `700 ${size}px "IBM Plex Mono", ui-monospace, monospace`;
+    lc.textBaseline = "middle";
+    lc.textAlign = "left";
+    if (f.edgeText) {
+        let text = f.edgeText.toUpperCase(),
+            width = lc.measureText(text).width;
+        let spacing = Math.max(width * 1.9, 460 * k);
+        for (let x = length * 0.06; x + width < length; x += spacing) {
+            lc.fillText(text, x, textCentre);
+        }
+    }
+    if (f.frameNumbers) {
+        let label = frameNumberLabel(data),
+            width = lc.measureText(label).width;
+        for (let x = length * 0.1; x + width < length; x += Math.max(width * 2.6, length * 0.5)) {
+            lc.fillText(label, x, across - textCentre);
+        }
+    }
+    if (!f.filmVertical) {
+        context.drawImage(layer, o.x, o.y);
+    }
+    else {
+        context.save();
+        context.translate(o.x + o.w, o.y);
+        context.rotate(Math.PI / 2);
+        context.drawImage(layer, 0, 0);
+        context.restore();
+    }
+    layer.width = 0;
+}
+
+function drawCarrier(context, frameSettings, geometry, data) {
+    let f = frameSettings,
+        k = geometry.k,
+        o = geometry.outer;
+    let layer = createCanvas(o.w, o.h),
+        lc = layer.getContext("2d");
+    let border = f.carrierSize * k;
+    lc.fillStyle = f.carrierColor;
+    lc.fillRect(0, 0, layer.width, layer.height);
+    if (f.notches) {
+        // the notch code you get on the edge of sheet film
+        let depth = border * 0.45,
+            size = border * 0.5;
+        lc.globalCompositeOperation = "destination-out";
+        lc.fillStyle = "#000";
+        let x = layer.width;
+        tracePolygon(lc, [
+            [x, border * 1.4],
+            [x - depth, border * 1.4 + size * 0.5],
+            [x, border * 1.4 + size]
+        ]);
+        lc.fill();
+        lc.fillRect(x - depth * 0.8, border * 1.4 + size * 1.5, depth, size * 0.6);
+        lc.beginPath();
+        lc.arc(x, border * 1.4 + size * 2.9, depth * 0.55, 0, Math.PI * 2);
+        lc.fill();
+        lc.globalCompositeOperation = "source-over";
+    }
+    let size = Math.min(border * 0.36, 22 * k);
+    lc.fillStyle = edgeInkFor(f);
+    lc.font = `700 ${size}px "IBM Plex Mono", ui-monospace, monospace`;
+    lc.textBaseline = "middle";
+    if (f.edgeText) {
+        lc.textAlign = "left";
+        lc.fillText(f.edgeText.toUpperCase(), border * 1.2, border / 2);
+    }
+    if (f.frameNumbers) {
+        lc.textAlign = "right";
+        lc.fillText(frameNumberLabel(data), layer.width - border * 1.2, layer.height - border / 2);
+    }
+    context.drawImage(layer, o.x, o.y);
+    layer.width = 0;
+}
+
+// Filed-out negative carrier: a ragged black edge that bites into the picture
+function drawCarrierEdge(context, frameSettings, geometry, seed) {
+    let f = frameSettings,
+        k = geometry.k,
+        v = geometry.vis;
+    let depth = (f.roughness / 100) * 26 * k + 1.5 * k,
+        step = 5 * k;
+    let random = seededRandom(seed + 11);
+    let points = [];
+    let noise = 0;
+    function walk(ax, ay, bx, by, nx, ny) {
+        let length = Math.hypot(bx - ax, by - ay),
+            count = Math.max(2, Math.round(length / step));
+        for (let i = 0; i < count; i++) {
+            let t = i / count;
+            noise = noise * 0.62 + random() * 0.38;
+            let bite = random() < 0.03 ? random() * 1.8 : 0;
+            let offset = depth * (0.25 + noise * 0.75 + bite);
+            points.push([ax + (bx - ax) * t + nx * offset, ay + (by - ay) * t + ny * offset]);
+        }
+    }
+    walk(v.x, v.y, v.x + v.w, v.y, 0, 1);
+    walk(v.x + v.w, v.y, v.x + v.w, v.y + v.h, -1, 0);
+    walk(v.x + v.w, v.y + v.h, v.x, v.y + v.h, 0, -1);
+    walk(v.x, v.y + v.h, v.x, v.y, 1, 0);
+    context.save();
+    context.beginPath();
+    context.rect(v.x, v.y, v.w, v.h);
+    context.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) {
+        context.lineTo(points[i][0], points[i][1]);
+    }
+    context.closePath();
+    context.fillStyle = f.carrierColor;
+    context.fill("evenodd");
+    context.restore();
+}
+
+function drawInstant(context, frameSettings, geometry, seed) {
+    let f = frameSettings,
+        o = geometry.outer;
+    context.save();
+    traceFrameShape(context, f, geometry, seed);
+    context.fillStyle = f.instantColor;
+    context.fill();
+    context.clip();
+    let g = context.createLinearGradient(0, o.y, 0, o.y + o.h);
+    g.addColorStop(0, "rgba(255,255,255,0.04)");
+    g.addColorStop(1, "rgba(0,0,0,0.025)");
+    context.fillStyle = g;
+    context.fillRect(o.x, o.y, o.w, o.h);
+    context.restore();
+}
+
+function drawInstantOver(context, frameSettings, geometry, data) {
+    let f = frameSettings,
+        k = geometry.k,
+        o = geometry.outer,
+        v = geometry.vis;
+    context.save();
+    context.strokeStyle = "rgba(0,0,0,0.22)";
+    context.lineWidth = Math.max(1, 1.5 * k);
+    context.strokeRect(v.x, v.y, v.w, v.h);
+    context.restore();
+    let lines = buildLines(f.instantText || "", data);
+    if (!lines.length) {
+        return;
+    }
+    let chinTop = v.y + v.h,
+        chinHeight = o.y + o.h - chinTop;
+    let size = Math.min(f.instantSize * k, chinHeight * 0.42);
+    let style = { font: f.instantFont, weight: 400, italic: false };
+    context.save();
+    context.font = fontString(style, size);
+    context.fillStyle = f.instantInk;
+    context.textBaseline = "middle";
+    context.textAlign = "left";
+    let shown = lines.slice(0, 2),
+        lineHeight = size * 1.15;
+    let first = chinTop + chinHeight / 2 - ((shown.length - 1) * lineHeight) / 2;
+    shown.forEach((line, i) => context.fillText(line, v.x + v.w * 0.03, first + i * lineHeight, v.w * 0.94));
+    context.restore();
+}
+
+function drawSlideMount(context, frameSettings, geometry, data, seed) {
+    let f = frameSettings,
+        k = geometry.k,
+        o = geometry.outer,
+        v = geometry.vis;
+    context.save();
+    traceFrameShape(context, f, geometry, seed);
+    context.fillStyle = f.slideColor;
+    context.fill();
+    // pressed panel around the window
+    let pad = o.w * 0.035;
+    let panel = inflateRect(v, pad);
+    traceRoundedRect(context, panel, pad * 0.8);
+    context.fillStyle = "rgba(0,0,0,0.035)";
+    context.fill();
+    context.strokeStyle = "rgba(0,0,0,0.08)";
+    context.lineWidth = Math.max(1, 1.5 * k);
+    context.stroke();
+    // labels
+    let size = o.w * 0.04;
+    context.font = `600 ${size}px "Space Grotesk", system-ui, sans-serif`;
+    context.fillStyle = f.slideInk;
+    context.textBaseline = "middle";
+    let topLine = buildLines(f.slideTop || "", data)[0],
+        bottomLine = buildLines(f.slideBottom || "", data)[0];
+    if (topLine) {
+        drawLine(context, topLine.toUpperCase(), o.x + o.w / 2, (o.y + panel.y) / 2, "center", size * 0.14);
+    }
+    if (bottomLine) {
+        drawLine(context, bottomLine.toUpperCase(), o.x + o.w / 2, (panel.y + panel.h + o.y + o.h) / 2, "center", size * 0.14);
+    }
+    context.restore();
+}
+
+function drawTape(context, cx, cy, width, height, angle, color, random, k) {
+    context.save();
+    context.translate(cx, cy);
+    context.rotate(angle);
+    let teeth = 7,
+        tooth = height / teeth,
+        jag = height * 0.07;
+    context.beginPath();
+    context.moveTo(-width / 2, -height / 2);
+    context.lineTo(width / 2, -height / 2);
+    for (let i = 1; i <= teeth; i++) {
+        context.lineTo(width / 2 + (i % 2 ? jag : -jag * random()), -height / 2 + i * tooth);
+    }
+    context.lineTo(-width / 2, height / 2);
+    for (let i = teeth - 1; i >= 0; i--) {
+        context.lineTo(-width / 2 + (i % 2 ? -jag : jag * random()), -height / 2 + i * tooth);
+    }
+    context.closePath();
+    context.shadowColor = "rgba(0,0,0,0.18)";
+    context.shadowBlur = 6 * k;
+    context.shadowOffsetY = 2 * k;
+    context.globalAlpha = 0.84;
+    context.fillStyle = color;
+    context.fill();
+    context.shadowColor = "transparent";
+    let g = context.createLinearGradient(0, -height / 2, 0, height / 2);
+    g.addColorStop(0, "rgba(255,255,255,0.28)");
+    g.addColorStop(0.5, "rgba(255,255,255,0.04)");
+    g.addColorStop(1, "rgba(0,0,0,0.06)");
+    context.fillStyle = g;
+    context.fill();
+    context.restore();
+}
+
+function drawDecoration(context, frameSettings, geometry, seed) {
+    let f = frameSettings,
+        k = geometry.k,
+        o = geometry.outer;
+    let random = seededRandom(seed + 5);
+    let tapeHeight = Math.max(30 * k, o.w * 0.075);
+    if (f.deco === "tape") {
+        let angle = ((random() - 0.5) * 6 * Math.PI) / 180;
+        drawTape(context, o.x + o.w / 2, o.y, o.w * 0.32, tapeHeight, angle, f.decoColor, random, k);
+    }
+    else if (f.deco === "tapes") {
+        let width = o.w * 0.24,
+            inset = tapeHeight * 0.55;
+        drawTape(context, o.x + inset, o.y + inset, width, tapeHeight, (-40 * Math.PI) / 180, f.decoColor, random, k);
+        drawTape(context, o.x + o.w - inset, o.y + inset, width, tapeHeight, (40 * Math.PI) / 180, f.decoColor, random, k);
+    }
+    else if (f.deco === "corners") {
+        let leg = Math.min(o.w, o.h) * 0.11,
+            lip = leg * 0.06;
+        let corners = [
+            [o.x, o.y, 1, 1],
+            [o.x + o.w, o.y, -1, 1],
+            [o.x + o.w, o.y + o.h, -1, -1],
+            [o.x, o.y + o.h, 1, -1]
+        ];
+        context.save();
+        context.shadowColor = "rgba(0,0,0,0.25)";
+        context.shadowBlur = 4 * k;
+        context.shadowOffsetY = 1.5 * k;
+        for (let [x, y, sx, sy] of corners) {
+            tracePolygon(context, [
+                [x - sx * lip, y - sy * lip],
+                [x + sx * leg, y - sy * lip],
+                [x - sx * lip, y + sy * leg]
+            ]);
+            context.fillStyle = f.cornerColor;
+            context.fill();
+        }
+        context.restore();
+    }
+    else if (f.deco === "pin") {
+        let r = o.w * 0.022,
+            cx = o.x + o.w / 2,
+            cy = o.y + Math.max(r * 1.6, o.h * 0.035);
+        context.save();
+        context.shadowColor = "rgba(0,0,0,0.35)";
+        context.shadowBlur = 8 * k;
+        context.shadowOffsetX = 3 * k;
+        context.shadowOffsetY = 5 * k;
+        let g = context.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r);
+        g.addColorStop(0, "rgba(255,255,255,0.75)");
+        g.addColorStop(0.25, f.pinColor);
+        g.addColorStop(1, f.pinColor);
+        context.fillStyle = g;
+        context.beginPath();
+        context.arc(cx, cy, r, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+        context.save();
+        context.fillStyle = "rgba(0,0,0,0.25)";
+        context.beginPath();
+        context.arc(cx, cy, r * 1.04, 0.15 * Math.PI, 0.85 * Math.PI);
+        context.arc(cx, cy, r * 0.82, 0.85 * Math.PI, 0.15 * Math.PI, true);
+        context.fill();
+        context.restore();
+    }
+}
+
+function drawKeylines(context, frameSettings, geometry) {
+    let f = frameSettings,
+        k = geometry.k,
+        v = geometry.vis;
+    context.save();
+    context.strokeStyle = f.lineColor;
+    context.lineWidth = f.lineWidth * k;
+    for (let i = 1; i <= f.lineCount; i++) {
+        let offset = (f.lineGap + f.lineWidth) * k * i - (f.lineWidth * k) / 2;
+        let rect = inflateRect(v, offset);
+        context.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    }
+    context.restore();
+}
+
+function drawViewfinder(context, frameSettings, geometry, data) {
+    let f = frameSettings,
+        k = geometry.k,
+        v = geometry.vis;
+    let m = Math.min(v.w, v.h),
+        inset = m * 0.05,
+        arm = m * 0.09,
+        lw = f.vfWeight * k;
+    context.save();
+    context.beginPath();
+    context.rect(v.x, v.y, v.w, v.h);
+    context.clip();
+    context.strokeStyle = f.vfColor;
+    context.fillStyle = f.vfColor;
+    context.lineWidth = lw;
+    context.lineCap = "square";
+    context.shadowColor = "rgba(0,0,0,0.35)";
+    context.shadowBlur = 4 * k;
+    let l = v.x + inset,
+        r = v.x + v.w - inset,
+        t = v.y + inset,
+        b = v.y + v.h - inset;
+    let brackets = [
+        [l, t + arm, l, t, l + arm, t],
+        [r - arm, t, r, t, r, t + arm],
+        [r, b - arm, r, b, r - arm, b],
+        [l + arm, b, l, b, l, b - arm]
+    ];
+    for (let p of brackets) {
+        context.beginPath();
+        context.moveTo(p[0], p[1]);
+        context.lineTo(p[2], p[3]);
+        context.lineTo(p[4], p[5]);
+        context.stroke();
+    }
+    if (f.vfGrid) {
+        context.save();
+        context.globalAlpha = 0.45;
+        context.lineWidth = Math.max(1, lw * 0.4);
+        for (let i = 1; i <= 2; i++) {
+            let x = v.x + (v.w * i) / 3,
+                y = v.y + (v.h * i) / 3;
+            context.beginPath();
+            context.moveTo(x, v.y);
+            context.lineTo(x, v.y + v.h);
+            context.moveTo(v.x, y);
+            context.lineTo(v.x + v.w, y);
+            context.stroke();
+        }
+        context.restore();
+    }
+    let cx = v.x + v.w / 2,
+        cy = v.y + v.h / 2;
+    if (f.vfCenter === "box") {
+        let s = m * 0.12;
+        context.strokeRect(cx - s / 2, cy - s / 2, s, s);
+    }
+    else if (f.vfCenter === "cross") {
+        let s = m * 0.035;
+        context.beginPath();
+        context.moveTo(cx - s, cy);
+        context.lineTo(cx + s, cy);
+        context.moveTo(cx, cy - s);
+        context.lineTo(cx, cy + s);
+        context.stroke();
+    }
+    else if (f.vfCenter === "dot") {
+        context.beginPath();
+        context.arc(cx, cy, Math.max(2 * k, m * 0.008), 0, Math.PI * 2);
+        context.fill();
+    }
+    let size = m * 0.032;
+    context.font = `500 ${size}px "JetBrains Mono", ui-monospace, monospace`;
+    context.textBaseline = "middle";
+    let hudTop = t + arm * 0.5,
+        hudBottom = b - arm * 0.5,
+        hudLeft = l + arm * 0.35,
+        hudRight = r - arm * 0.35;
+    if (f.vfRec) {
+        context.save();
+        context.fillStyle = "#ff3b30";
+        context.beginPath();
+        context.arc(hudLeft + size * 0.4, hudTop, size * 0.38, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+        context.textAlign = "left";
+        context.fillText("REC", hudLeft + size * 1.2, hudTop);
+    }
+    if (f.vfHud) {
+        // battery
+        let bw = size * 1.9,
+            bh = size * 0.9;
+        context.lineWidth = Math.max(1, lw * 0.5);
+        context.strokeRect(hudRight - bw, hudTop - bh / 2, bw, bh);
+        context.fillRect(hudRight - bw + bh * 0.2, hudTop - bh / 2 + bh * 0.2, bw * 0.62, bh * 0.6);
+        context.fillRect(hudRight, hudTop - bh * 0.22, size * 0.15, bh * 0.44);
+        if (data.time) {
+            context.textAlign = "right";
+            context.fillText(data.time, hudRight - bw - size * 0.8, hudTop);
+        }
+        let readout = [data.shutter, data.aperture, data.iso].filter(Boolean).join("   ");
+        if (readout) {
+            context.textAlign = "left";
+            context.fillText(readout, hudLeft, hudBottom);
+        }
+        if (data.focal) {
+            context.textAlign = "right";
+            context.fillText(data.focal, hudRight, hudBottom);
+        }
+    }
+    context.restore();
+}
+
+// Everything behind the photo
+function drawFrameBehind(context, frameSettings, geometry, data, seed) {
+    let f = frameSettings;
+    switch (f.type) {
+        case "card": {
+            context.save();
+            traceFrameShape(context, f, geometry, seed);
+            context.fillStyle = f.cardColor;
+            context.fill();
+            context.restore();
+            break;
+        }
+        case "gallery": {
+            drawGallery(context, f, geometry, seed);
+            break;
+        }
+        case "film": {
+            drawFilmStrip(context, f, geometry, data);
+            break;
+        }
+        case "carrier": {
+            drawCarrier(context, f, geometry, data);
+            break;
+        }
+        case "instant": {
+            drawInstant(context, f, geometry, seed);
+            break;
+        }
+        case "slide": {
+            drawSlideMount(context, f, geometry, data, seed);
+            break;
+        }
+        case "deckle": {
+            context.save();
+            traceFrameShape(context, f, geometry, seed);
+            context.fillStyle = f.deckleColor;
+            context.fill();
+            context.restore();
+            break;
+        }
+        case "scrapbook": {
+            let o = geometry.outer;
+            context.fillStyle = f.paperColor;
+            context.fillRect(o.x, o.y, o.w, o.h);
+            break;
+        }
+    }
+}
+
+// Everything on top of the photo
+function drawFrameOver(context, frameSettings, geometry, data, seed) {
+    let f = frameSettings;
+    switch (f.type) {
+        case "keyline": {
+            drawKeylines(context, f, geometry);
+            break;
+        }
+        case "gallery": {
+            drawGalleryOver(context, f, geometry);
+            break;
+        }
+        case "carrier": {
+            drawCarrierEdge(context, f, geometry, seed);
+            break;
+        }
+        case "instant": {
+            drawInstantOver(context, f, geometry, data);
+            break;
+        }
+        case "slide": {
+            context.save();
+            context.strokeStyle = "rgba(0,0,0,0.28)";
+            context.lineWidth = Math.max(1, 2 * geometry.k);
+            traceRoundedRect(context, geometry.vis, geometry.imageRadius);
+            context.stroke();
+            context.restore();
+            break;
+        }
+        case "scrapbook": {
+            drawDecoration(context, f, geometry, seed);
+            break;
+        }
+        case "viewfinder": {
+            drawViewfinder(context, f, geometry, data);
+            break;
+        }
+    }
+}
+
+
+
 function frame(item, idx, total, settings, src, slideWidth, n) {
     let geometry = layout(src.width, src.height, settings, item, slideWidth, n);
     let c = createCanvas(geometry.W, geometry.H),
         context = c.getContext("2d");
     context.imageSmoothingQuality = "high";
     drawBg(context, settings, geometry, src, item);
+    let frameSettings = settings.frame || FRAME_DEF;
+    let data = itemData(item, idx, settings, total);
+    let seed = hashString(String(item.id || item.name || "matte"));
     let visible = geometry.vis,
-        r = Math.min(settings.radius * geometry.k, visible.w / 2, visible.h / 2);
+        outer = geometry.outer;
+    geometry.imageRadius = imageRadiusFor(settings, geometry);
     if (visible.w > 0 && visible.h > 0) {
+        context.save();
+        if (frameSettings.tilt && frameSettings.type !== "none" && frameSettings.type !== "viewfinder") {
+            let cx = outer.x + outer.w / 2,
+                cy = outer.y + outer.h / 2;
+            context.translate(cx, cy);
+            context.rotate((frameSettings.tilt * Math.PI) / 180);
+            context.translate(-cx, -cy);
+        }
         if (settings.shadow > 0) {
             let a = settings.shadow / 100;
             context.save();
@@ -1295,15 +2719,22 @@ function frame(item, idx, total, settings, src, slideWidth, n) {
             context.shadowBlur = (6 + 70 * a) * geometry.k;
             context.shadowOffsetY = (2 + 22 * a) * geometry.k;
             context.fillStyle = "#000";
-            traceRoundedRect(context, visible, r);
+            traceFrameShape(context, frameSettings, geometry, seed);
             context.fill();
             context.restore();
         }
+        drawFrameBehind(context, frameSettings, geometry, data, seed);
         context.save();
-        traceRoundedRect(context, visible, r);
+        traceRoundedRect(context, visible, geometry.imageRadius);
         context.clip();
         context.drawImage(src, geometry.dx, geometry.dy, geometry.dw, geometry.dh);
         context.restore();
+        if (frameSettings.type === "instant") {
+            applyTone(context, visible, frameSettings.instantFade * 0.6, "#a8865a");
+        }
+        else if (frameSettings.type === "deckle") {
+            applyTone(context, visible, frameSettings.deckleTone, "#704214");
+        }
         if (settings.strokeW > 0) {
             context.save();
             context.lineWidth = settings.strokeW * geometry.k;
@@ -1317,16 +2748,17 @@ function frame(item, idx, total, settings, src, slideWidth, n) {
                     w: visible.w - 2 * hw,
                     h: visible.h - 2 * hw
                 },
-                Math.max(0, r - hw)
+                Math.max(0, geometry.imageRadius - hw)
             );
             context.stroke();
             context.restore();
         }
+        drawFrameOver(context, frameSettings, geometry, data, seed);
+        context.restore();
     }
     if (settings.grain > 0) {
         grain(context, geometry, settings.grain);
     }
-    let data = itemData(item, idx, settings, total);
     drawText(context, settings.cap, data, geometry);
     drawText(context, settings.sig, data, geometry);
     return {
@@ -1385,7 +2817,21 @@ async function ensureFonts(settings) {
         return;
     }
     let need = [];
-    for (let style of [settings.cap, settings.sig]) {
+    let styles = [settings.cap, settings.sig];
+    let f = settings.frame || FRAME_DEF;
+    if (f.type === "instant") {
+        styles.push({ on: true, font: f.instantFont, weight: 400, italic: false });
+    }
+    if (f.type === "slide") {
+        styles.push({ on: true, font: "Space Grotesk", weight: 600, italic: false });
+    }
+    if (f.type === "film" || f.type === "carrier") {
+        styles.push({ on: true, font: "IBM Plex Mono", weight: 700, italic: false });
+    }
+    if (f.type === "viewfinder") {
+        styles.push({ on: true, font: "JetBrains Mono", weight: 500, italic: false });
+    }
+    for (let style of styles) {
         if (!style || !style.on || style.font === "system-ui") {
             continue;
         }
@@ -1918,6 +3364,10 @@ function textSection(p, title, id) {
     };
 }
 
+function frameIs(...types) {
+    return (settings) => types.includes(getPath(settings, "frame.type"));
+}
+
 let SCHEMA = [
     {
         title: "Format",
@@ -1941,6 +3391,167 @@ let SCHEMA = [
                 [1080, "1080px"],
                 [1440, "1440px"]
             ])
+        ]
+    },
+    {
+        title: "Frame",
+        id: "frametype",
+        open: true,
+        items: [
+            SEL("frame.type", "Frame type", FRAME_TYPES),
+            NOTE("Frames sit inside the border, so give them room with Sides / Top / Bottom under Border. Instant film and slide mounts always fill their window.", {
+                show: frameIs("card", "keyline", "gallery", "film", "carrier", "instant", "slide", "deckle", "scrapbook")
+            }),
+            COL("frame.cardColor", "Card colour", { show: frameIs("card") }),
+            RNG("frame.cardSize", "Card margin", 4, 160, 1, "px", { show: frameIs("card") }),
+            RNG("frame.cardBottom", "Extra at the bottom", 0, 220, 1, "px", { show: frameIs("card") }),
+            RNG("frame.cardRadius", "Card corners", 0, 80, 1, "px", { show: frameIs("card") }),
+            SEG(
+                "frame.lineCount",
+                "Lines",
+                [
+                    [1, "1"],
+                    [2, "2"],
+                    [3, "3"]
+                ],
+                { show: frameIs("keyline") }
+            ),
+            RNG("frame.lineGap", "Gap to photo", 2, 80, 1, "px", { show: frameIs("keyline") }),
+            RNG("frame.lineWidth", "Line weight", 1, 12, 0.5, "px", { show: frameIs("keyline") }),
+            COL("frame.lineColor", "Line colour", { show: frameIs("keyline") }),
+            SEL(
+                "frame.moulding",
+                "Moulding",
+                [
+                    ["black", "Black"],
+                    ["white", "White"],
+                    ["oak", "Oak"],
+                    ["walnut", "Walnut"],
+                    ["ash", "Ash"],
+                    ["gold", "Gold"],
+                    ["silver", "Silver"]
+                ],
+                { show: frameIs("gallery") }
+            ),
+            RNG("frame.mouldingWidth", "Moulding width", 0, 140, 1, "px", { show: frameIs("gallery") }),
+            COL("frame.matColor", "Mat colour", { show: frameIs("gallery") }),
+            RNG("frame.matWidth", "Mat width", 0, 240, 1, "px", { show: frameIs("gallery") }),
+            RNG("frame.matBottom", "Weighted bottom", 0, 200, 1, "px", { show: frameIs("gallery") }),
+            TOG("frame.bevel", "Bevelled mat edge", { show: frameIs("gallery") }),
+            TOG("frame.glare", "Glass reflection", { show: frameIs("gallery") }),
+            SEG(
+                "frame.stock",
+                "Film",
+                [
+                    ["bw", "B&W neg"],
+                    ["color", "Colour neg"],
+                    ["slide", "Slide"]
+                ],
+                { show: frameIs("film") }
+            ),
+            RNG("frame.filmSize", "Strip edge", 30, 170, 1, "px", { show: frameIs("film") }),
+            TOG("frame.holes", "Sprocket holes", { show: frameIs("film") }),
+            TOG("frame.filmVertical", "Run the strip vertically", { show: frameIs("film") }),
+            COL("frame.carrierColor", "Border colour", { show: frameIs("carrier") }),
+            RNG("frame.carrierSize", "Border width", 6, 140, 1, "px", { show: frameIs("carrier") }),
+            RNG("frame.roughness", "Ragged edge", 0, 100, 1, "", { show: frameIs("carrier") }),
+            TOG("frame.notches", "Notch code", { show: frameIs("carrier") }),
+            TXT("frame.edgeText", "Edge print", { placeholder: "e.g. ILFORD HP5 PLUS", show: frameIs("film", "carrier") }),
+            SEG(
+                "frame.edgeInk",
+                "Edge print colour",
+                [
+                    ["auto", "Auto"],
+                    ["amber", "Amber"],
+                    ["white", "White"],
+                    ["dark", "Dark"]
+                ],
+                { show: frameIs("film", "carrier") }
+            ),
+            TOG("frame.frameNumbers", "Frame numbers ({n})", { show: frameIs("film", "carrier") }),
+            SEL(
+                "frame.instant",
+                "Format",
+                [
+                    ["600", "Polaroid 600 / SX-70"],
+                    ["go", "Polaroid Go"],
+                    ["square", "Instax Square"],
+                    ["mini", "Instax Mini"],
+                    ["wide", "Instax Wide"],
+                    ["auto", "Auto (by photo shape)"]
+                ],
+                { show: frameIs("instant") }
+            ),
+            COL("frame.instantColor", "Card colour", { show: frameIs("instant") }),
+            TXT("frame.instantText", "Written on the chin", { placeholder: "{title}", show: frameIs("instant") }),
+            SEL(
+                "frame.instantFont",
+                "Handwriting",
+                FONTS.map((font) => [font, font]),
+                { show: frameIs("instant") }
+            ),
+            RNG("frame.instantSize", "Writing size", 14, 96, 1, "px", { show: frameIs("instant") }),
+            COL("frame.instantInk", "Ink", { show: frameIs("instant") }),
+            RNG("frame.instantFade", "Faded look", 0, 100, 1, "", { show: frameIs("instant") }),
+            COL("frame.slideColor", "Mount colour", { show: frameIs("slide") }),
+            TXT("frame.slideTop", "Label above", { placeholder: "{film}", show: frameIs("slide") }),
+            TXT("frame.slideBottom", "Label below", { placeholder: "{date}", show: frameIs("slide") }),
+            COL("frame.slideInk", "Label colour", { show: frameIs("slide") }),
+            RNG("frame.slideRadius", "Window corners", 0, 40, 1, "px", { show: frameIs("slide") }),
+            SEG(
+                "frame.deckleEdge",
+                "Edge",
+                [
+                    ["scallop", "Scalloped"],
+                    ["torn", "Torn"]
+                ],
+                { show: frameIs("deckle") }
+            ),
+            COL("frame.deckleColor", "Paper colour", { show: frameIs("deckle") }),
+            RNG("frame.deckleSize", "Paper margin", 8, 140, 1, "px", { show: frameIs("deckle") }),
+            RNG("frame.deckleWave", "Edge detail", 6, 60, 1, "px", { show: frameIs("deckle") }),
+            RNG("frame.deckleTone", "Sepia", 0, 100, 1, "", { show: frameIs("deckle") }),
+            SEG(
+                "frame.deco",
+                "Held by",
+                [
+                    ["tape", "Tape"],
+                    ["tapes", "2 tapes"],
+                    ["corners", "Corners"],
+                    ["pin", "Pin"]
+                ],
+                { show: frameIs("scrapbook") }
+            ),
+            COL("frame.paperColor", "Print border colour", { show: frameIs("scrapbook") }),
+            RNG("frame.paperSize", "Print border", 0, 120, 1, "px", { show: frameIs("scrapbook") }),
+            COL("frame.decoColor", "Tape colour", {
+                show: (settings) => frameIs("scrapbook")(settings) && ["tape", "tapes"].includes(settings.frame.deco)
+            }),
+            COL("frame.cornerColor", "Corner colour", {
+                show: (settings) => frameIs("scrapbook")(settings) && settings.frame.deco === "corners"
+            }),
+            COL("frame.pinColor", "Pin colour", {
+                show: (settings) => frameIs("scrapbook")(settings) && settings.frame.deco === "pin"
+            }),
+            COL("frame.vfColor", "Colour", { show: frameIs("viewfinder") }),
+            RNG("frame.vfWeight", "Line weight", 1, 10, 0.5, "px", { show: frameIs("viewfinder") }),
+            TOG("frame.vfGrid", "Rule-of-thirds grid", { show: frameIs("viewfinder") }),
+            SEG(
+                "frame.vfCenter",
+                "Centre mark",
+                [
+                    ["none", "None"],
+                    ["box", "Box"],
+                    ["cross", "Cross"],
+                    ["dot", "Dot"]
+                ],
+                { show: frameIs("viewfinder") }
+            ),
+            TOG("frame.vfHud", "Exposure readout", { show: frameIs("viewfinder") }),
+            TOG("frame.vfRec", "REC light", { show: frameIs("viewfinder") }),
+            RNG("frame.tilt", "Tilt", -10, 10, 0.5, "°", {
+                show: frameIs("card", "keyline", "gallery", "film", "carrier", "instant", "slide", "deckle", "scrapbook")
+            })
         ]
     },
     {
