@@ -329,17 +329,23 @@ let PALETTE_DEF = {
 
 let WATERMARK_DEF = {
     on: false,
-    version: "auto",
+    version: "mark",
     pos: "br",
     zone: "canvas",
     sizeMode: "area",
-    px: 120,
-    opacity: 85,
+    px: 72,
+    opacity: 90,
     inset: 40,
     rotation: 0,
     blend: "source-over",
-    tint: "none",
-    tintColor: "#ffffff",
+    tint: "auto",
+    tintColor: "#e6e7e8",
+    second: "auto",
+    secondColor: "#ff5b1f",
+    lineWeight: 40,
+    lockupText: "{handle}",
+    lockupFont: "Space Grotesk",
+    lockupWeight: 500,
     effect: "none",
     effectColor: "#000000",
     effectAmount: 50
@@ -1044,16 +1050,14 @@ function loadState() {
             j.newestFirst = j.newestFirst !== false;
             j.guide = j.guide !== false;
             j.keepPhotos = j.keepPhotos !== false;
-            j.logos = Array.isArray(j.logos) ? j.logos : [];
             j.profiles.forEach((p) => {
-                // older versions kept one logo inside each profile
-                if (p.s.watermark.data) {
-                    let logo = { id: uid(), name: "Logo", data: p.s.watermark.data };
-                    j.logos.push(logo);
-                    p.s.watermark.version = logo.id;
-                    delete p.s.watermark.data;
+                // older builds had an upload slot here; the built-in mark replaces it
+                delete p.s.watermark.data;
+                if (!LOGO_VERSIONS.some(([key]) => key === p.s.watermark.version)) {
+                    p.s.watermark.version = "mark";
                 }
             });
+            delete j.logos;
             return j;
         }
     }
@@ -1076,7 +1080,6 @@ function loadState() {
         active: "p1",
         newestFirst: true,
         keepPhotos: true,
-        logos: [],
         guide: true
     };
 }
@@ -3130,82 +3133,240 @@ function drawPaletteStrip(context, paletteSettings, geometry, colors) {
     context.restore();
 }
 
-// Logos
-// Every version lives in one library (state.logos) and each profile picks a version, or Auto.
+// Logo
+// The Contemelia mark is drawn straight from its vector paths (Assets/contemelia.svg),
+// so it stays sharp at any size, works offline, and takes any colour.
 // Sizes are pixels at 1080 wide, so the logo is the same size on every post, ratio and platform.
-function logoList() {
-    if (!Array.isArray(state.logos)) {
-        state.logos = [];
+let LOGO_VIEW = 598.88;
+
+let LOGO_OUTER =
+    "M492.5,353.33c-23.71,84-100.91,145.55-192.5,145.55-110.78,0-200-89.22-200-200,0-91.58,61.55-168.79,145.55-192.5,32.25-9.1,54.45-38.62,54.45-72.12v-9.25c0-14.73-12.67-26.22-27.34-24.9C119.78,13.91,0,142.4,0,298.87c0,165.55,134.45,300.01,300,300,156.47,0,284.96-119.78,298.77-272.66,1.33-14.67-10.17-27.34-24.9-27.34h-9.25c-33.51,0-63.02,22.2-72.12,54.45Z";
+
+let LOGO_INNER =
+    "M200.41,289.71c4.67-51.4,48.23-91.56,101.01-90.83s97.82,44.71,98.57,98.57c.67,47.85-32.29,88.13-76.75,98.71-13.58,3.23-23.24,15.26-23.24,29.22v13.13c0,5.81,4.93,10.39,10.72,9.98,77.83-5.5,139.28-70.39,139.28-149.62,0-82.95-67.05-150.01-150-150-69.85,0-128.56,47.76-145.24,112.4-4.91,19.03,9.37,37.6,29.03,37.6h6.67c5.2,0,9.49-3.99,9.96-9.16Z";
+
+// where the inner arc sits inside the full mark (from Assets/contemelia-inner.svg)
+let LOGO_INNER_BOX = { x: 153.77, y: 148.87, w: 296.22, h: 299.65 };
+
+let LOGO_BRAND = "#e6e7e8";
+
+let LOGO_DARK = "#141414";
+
+let LOGO_VERSIONS = [
+    ["mark", "Mark"],
+    ["outer", "Outer arc"],
+    ["inner", "Inner arc"],
+    ["outline", "Outline"],
+    ["twotone", "Two-tone"],
+    ["disc", "Disc"],
+    ["ring", "In a ring"],
+    ["lockup", "Mark + name"],
+    ["stacked", "Stacked"]
+];
+
+let logoPaths = null;
+
+function logoPath(which) {
+    if (!logoPaths) {
+        logoPaths = { outer: new Path2D(LOGO_OUTER), inner: new Path2D(LOGO_INNER) };
     }
-    return state.logos;
+    return logoPaths[which];
 }
 
-function logoById(id) {
-    return logoList().find((logo) => logo.id === id) || null;
-}
-
-let logoCache = new Map();
-
-function logoEntry(logo) {
-    let entry = logoCache.get(logo.id);
-    if (!entry || entry.data !== logo.data) {
-        let img = new Image();
-        entry = { img, data: logo.data, ready: false, luma: 0.5, failed: false };
-        img.onload = () => {
-            entry.ready = true;
-            entry.luma = logoLuma(img);
-            schedule();
-        };
-        img.onerror = () => {
-            entry.failed = true;
-        };
-        img.src = logo.data;
-        logoCache.set(logo.id, entry);
+function lumaOf(color) {
+    let v = String(color || "#000000").replace("#", "");
+    if (v.length === 3) {
+        v = v
+            .split("")
+            .map((ch) => ch + ch)
+            .join("");
     }
-    return entry;
+    let n = parseInt(v, 16) || 0;
+    return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
 }
 
-// Average brightness of the visible pixels, used to pick the version that stands out best
-function logoLuma(img) {
-    let size = 32,
-        c = createCanvas(size, size),
-        context = c.getContext("2d", { willReadFrequently: true });
-    context.drawImage(img, 0, 0, size, size);
-    let d = context.getImageData(0, 0, size, size).data;
-    let total = 0,
-        weight = 0;
-    for (let i = 0; i < d.length; i += 4) {
-        let a = d[i + 3] / 255;
-        total += ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255) * a;
-        weight += a;
+function photoAccent(item) {
+    if (!item || !item.palette || !item.palette.length) {
+        return null;
     }
-    return weight ? total / weight : 0.5;
+    // the photo's most saturated colour
+    let pick = item.palette.reduce((best, c) => (Math.max(...c) - Math.min(...c) > Math.max(...best) - Math.min(...best) ? c : best));
+    return rgbHex(pick);
 }
 
-function logosFor(watermarkSettings) {
-    if (watermarkSettings.version === "auto") {
-        return logoList();
+function logoColors(w, behind, item) {
+    let primary;
+    switch (w.tint) {
+        case "brand":
+            primary = LOGO_BRAND;
+            break;
+        case "dark":
+            primary = LOGO_DARK;
+            break;
+        case "white":
+            primary = "#ffffff";
+            break;
+        case "black":
+            primary = "#000000";
+            break;
+        case "photo":
+            primary = photoAccent(item) || LOGO_BRAND;
+            break;
+        case "custom":
+            primary = w.tintColor;
+            break;
+        default:
+            primary = behind < 0.55 ? LOGO_BRAND : LOGO_DARK;
     }
-    let logo = logoById(watermarkSettings.version);
-    return logo ? [logo] : logoList().slice(0, 1);
+    let second;
+    switch (w.second) {
+        case "brand":
+            second = LOGO_BRAND;
+            break;
+        case "dark":
+            second = LOGO_DARK;
+            break;
+        case "photo":
+            second = photoAccent(item) || LOGO_DARK;
+            break;
+        case "custom":
+            second = w.secondColor;
+            break;
+        default:
+            second = lumaOf(primary) > 0.5 ? LOGO_DARK : LOGO_BRAND;
+    }
+    return { primary, second };
 }
 
-async function ensureLogos(settings) {
+function lockupText(settings) {
     let w = settings.watermark;
-    if (!w || !w.on) {
+    return String(w.lockupText || "")
+        .replace(/\{handle\}/g, settings.handle || "")
+        .trim();
+}
+
+function lockupFont(w, size) {
+    let family = w.lockupFont === "system-ui" ? "system-ui" : `"${w.lockupFont}"`;
+    return `${w.lockupWeight} ${size}px ${family}, system-ui, sans-serif`;
+}
+
+// Box layout of a version for a mark of size S (pixels)
+function logoLayout(w, text, S) {
+    let measure = createCanvas(4, 4).getContext("2d");
+    if (w.version === "inner") {
+        let ar = LOGO_INNER_BOX.w / LOGO_INNER_BOX.h;
+        return { w: S * ar, h: S, mark: { x: 0, y: 0, s: S } };
+    }
+    if ((w.version === "lockup" || w.version === "stacked") && text) {
+        let fontSize = w.version === "lockup" ? S * 0.46 : S * 0.32;
+        measure.font = lockupFont(w, fontSize);
+        let textW = measure.measureText(text).width;
+        if (w.version === "lockup") {
+            let gap = S * 0.3;
+            return {
+                w: S + gap + textW,
+                h: S,
+                mark: { x: 0, y: 0, s: S },
+                text: { x: S + gap, y: S / 2, size: fontSize, align: "left" }
+            };
+        }
+        let gap = S * 0.16;
+        let width = Math.max(S, textW);
+        return {
+            w: width,
+            h: S + gap + fontSize * 1.1,
+            mark: { x: (width - S) / 2, y: 0, s: S },
+            text: { x: width / 2, y: S + gap + fontSize * 0.55, size: fontSize, align: "center" }
+        };
+    }
+    return { w: S, h: S, mark: { x: 0, y: 0, s: S } };
+}
+
+function drawLogoVersion(lc, w, lay, colors, text) {
+    let m = lay.mark,
+        scale = m.s / LOGO_VIEW;
+    lc.save();
+    if (w.version === "inner") {
+        let s = m.s / LOGO_INNER_BOX.h;
+        lc.translate(m.x - LOGO_INNER_BOX.x * s, m.y - LOGO_INNER_BOX.y * s);
+        lc.scale(s, s);
+        lc.fillStyle = colors.primary;
+        lc.fill(logoPath("inner"));
+        lc.restore();
         return;
     }
-    let waits = logosFor(w).map((logo) => {
-        let entry = logoEntry(logo);
-        if (entry.ready || entry.failed) {
-            return null;
+    lc.translate(m.x, m.y);
+    lc.scale(scale, scale);
+    let c = LOGO_VIEW / 2;
+    switch (w.version) {
+        case "outer": {
+            lc.fillStyle = colors.primary;
+            lc.fill(logoPath("outer"));
+            break;
         }
-        return new Promise((resolve) => {
-            entry.img.addEventListener("load", resolve, { once: true });
-            entry.img.addEventListener("error", resolve, { once: true });
-        });
-    });
-    await Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, 2000))]);
+        case "outline": {
+            lc.strokeStyle = colors.primary;
+            lc.lineWidth = 6 + w.lineWeight * 0.4;
+            lc.lineJoin = "round";
+            // pull the shape in so the stroke stays inside the logo's box
+            let fit = (LOGO_VIEW - lc.lineWidth) / LOGO_VIEW;
+            lc.translate(c, c);
+            lc.scale(fit, fit);
+            lc.translate(-c, -c);
+            lc.stroke(logoPath("outer"));
+            lc.stroke(logoPath("inner"));
+            break;
+        }
+        case "twotone": {
+            lc.fillStyle = colors.primary;
+            lc.fill(logoPath("outer"));
+            lc.fillStyle = colors.second;
+            lc.fill(logoPath("inner"));
+            break;
+        }
+        case "disc": {
+            lc.fillStyle = colors.primary;
+            lc.beginPath();
+            lc.arc(c, c, c, 0, Math.PI * 2);
+            lc.fill();
+            lc.translate(c, c);
+            lc.scale(0.62, 0.62);
+            lc.translate(-c, -c);
+            lc.fillStyle = colors.second;
+            lc.fill(logoPath("outer"));
+            lc.fill(logoPath("inner"));
+            break;
+        }
+        case "ring": {
+            lc.strokeStyle = colors.primary;
+            lc.lineWidth = 8 + w.lineWeight * 0.3;
+            lc.beginPath();
+            lc.arc(c, c, c - lc.lineWidth / 2, 0, Math.PI * 2);
+            lc.stroke();
+            lc.translate(c, c);
+            lc.scale(0.66, 0.66);
+            lc.translate(-c, -c);
+            lc.fillStyle = colors.primary;
+            lc.fill(logoPath("outer"));
+            lc.fill(logoPath("inner"));
+            break;
+        }
+        default: {
+            lc.fillStyle = colors.primary;
+            lc.fill(logoPath("outer"));
+            lc.fill(logoPath("inner"));
+        }
+    }
+    lc.restore();
+    if (lay.text && text) {
+        lc.save();
+        lc.font = lockupFont(w, lay.text.size);
+        lc.fillStyle = colors.primary;
+        lc.textAlign = lay.text.align;
+        lc.textBaseline = "middle";
+        lc.fillText(text, lay.text.x, lay.text.y);
+        lc.restore();
+    }
 }
 
 function sampleLuma(context, rect) {
@@ -3224,17 +3385,28 @@ function sampleLuma(context, rect) {
     return total / 64;
 }
 
-function logoSize(watermarkSettings, img, k) {
-    let base = watermarkSettings.px * k,
-        ar = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+function logoSize(watermarkSettings, ar, k) {
+    let base = watermarkSettings.px * k;
     if (watermarkSettings.sizeMode === "width") {
         return { w: base, h: base / ar };
     }
     if (watermarkSettings.sizeMode === "height") {
         return { w: base * ar, h: base };
     }
-    // same visual weight: a wide wordmark and a square mark cover the same area
+    // same visual weight: a wide lockup and the bare mark cover the same area
     return { w: base * Math.sqrt(ar), h: base / Math.sqrt(ar) };
+}
+
+// A version rendered at a given size, for the panel's preview tiles
+function logoPreview(w, settings, version, colors, height) {
+    let v = { ...w, version };
+    let text = lockupText(settings);
+    let lay = logoLayout(v, text, 100);
+    let scale = height / lay.h;
+    let c = createCanvas(Math.max(1, lay.w * scale), height),
+        lc = c.getContext("2d");
+    drawLogoVersion(lc, v, logoLayout(v, text, 100 * scale), colors, text);
+    return c;
 }
 
 function logoPlace(watermarkSettings, area, size, k) {
@@ -3268,9 +3440,9 @@ function hexAlpha(hex, alpha) {
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-function drawWatermark(context, watermarkSettings, geometry, item) {
-    let w = watermarkSettings;
-    if (!w || !w.on || !logoList().length) {
+function drawWatermark(context, settings, geometry, item) {
+    let w = settings.watermark;
+    if (!w || !w.on) {
         return;
     }
     let k = geometry.k;
@@ -3279,54 +3451,26 @@ function drawWatermark(context, watermarkSettings, geometry, item) {
         // keep the logo on the last slide of a split post
         area = { x: geometry.w * (geometry.n - 1), y: 0, w: geometry.w, h: geometry.H };
     }
-    let candidates = logosFor(w)
-        .map((logo) => logoEntry(logo))
-        .filter((entry) => entry.ready);
-    if (!candidates.length) {
-        return;
-    }
-    // what sits behind the logo decides Auto version and Auto colour
-    let probe = logoPlace(w, area, logoSize(w, candidates[0].img, k), k);
-    let behind = sampleLuma(context, probe);
+    let text = lockupText(settings);
+    let unit = logoLayout(w, text, 100);
+    let size = logoSize(w, unit.w / unit.h, k);
+    let rect = logoPlace(w, area, size, k);
+    // what sits behind the logo decides the Auto colour
+    let behind = sampleLuma(context, rect);
     let strength = clamp(w.effectAmount / 100, 0, 1);
     if (w.effect === "plate") {
         // on a plate the logo sits on the plate colour, not on the photo
-        let n = parseInt(String(w.effectColor).replace("#", ""), 16) || 0;
-        let plateLuma = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
         let cover = 0.25 + 0.75 * strength;
-        behind = behind * (1 - cover) + plateLuma * cover;
+        behind = behind * (1 - cover) + lumaOf(w.effectColor) * cover;
     }
     else if (w.effect === "glass") {
         behind = behind * 0.84 + 0.16;
     }
-    let entry = candidates[0];
-    if (w.version === "auto" && candidates.length > 1) {
-        entry = candidates.reduce((best, next) => (Math.abs(next.luma - behind) > Math.abs(best.luma - behind) ? next : best));
-    }
-    let size = logoSize(w, entry.img, k);
-    let rect = logoPlace(w, area, size, k);
+    let colors = logoColors(w, behind, item);
     let layer = createCanvas(rect.w, rect.h),
         lc = layer.getContext("2d");
     lc.imageSmoothingQuality = "high";
-    lc.drawImage(entry.img, 0, 0, layer.width, layer.height);
-    let tint = null;
-    if (w.tint === "white" || w.tint === "black") {
-        tint = w.tint === "white" ? "#ffffff" : "#000000";
-    }
-    else if (w.tint === "auto") {
-        tint = behind < 0.55 ? "#ffffff" : "#000000";
-    }
-    else if (w.tint === "custom") {
-        tint = w.tintColor;
-    }
-    else if (w.tint === "photo" && item && item.palette && item.palette.length) {
-        // the photo's most saturated colour
-        let pick = item.palette.reduce((best, c) => (Math.max(...c) - Math.min(...c) > Math.max(...best) - Math.min(...best) ? c : best));
-        tint = rgbStr(pick);
-    }
-    if (tint) {
-        layer = silhouette(layer, tint);
-    }
+    drawLogoVersion(lc, w, logoLayout(w, text, 100 * (rect.h / unit.h)), colors, text);
     let cx = rect.x + rect.w / 2,
         cy = rect.y + rect.h / 2;
     let pad = Math.min(rect.w, rect.h) * 0.45 + 10 * k;
@@ -3429,48 +3573,6 @@ function drawWatermark(context, watermarkSettings, geometry, item) {
     context.drawImage(layer, x, y, rect.w, rect.h);
     context.restore();
 }
-
-async function addLogos(list) {
-    let files = [...list].filter((f) => (f.type || "").startsWith("image/") || /\.svg$/i.test(f.name));
-    let added = [];
-    for (let file of files) {
-        try {
-            let data = await logoDataURL(file);
-            let logo = { id: uid(), name: (file.name || "Logo").replace(/\.[^.]+$/, ""), data };
-            logoList().push(logo);
-            added.push(logo);
-        }
-        catch (e) {
-            toast(`Couldn't read ${file.name}`);
-        }
-    }
-    if (added.length) {
-        let settings = currentSettings();
-        settings.watermark.on = true;
-        if (logoList().length === added.length) {
-            settings.watermark.version = added[0].id;
-        }
-        save();
-        syncControls();
-        changed();
-        toast(`Added ${added.length} logo version${added.length === 1 ? "" : "s"}`);
-    }
-}
-
-function removeLogo(id) {
-    state.logos = logoList().filter((logo) => logo.id !== id);
-    logoCache.delete(id);
-    for (let profile of state.profiles) {
-        if (profile.s.watermark.version === id) {
-            profile.s.watermark.version = "auto";
-        }
-    }
-    save();
-    syncControls();
-    changed();
-}
-
-
 
 // Everything behind the photo
 function drawFrameBehind(context, frameSettings, geometry, data, seed) {
@@ -3660,7 +3762,7 @@ function frame(item, idx, total, settings, src, slideWidth, n) {
     drawText(context, settings.cap, data, geometry);
     drawText(context, settings.sig, data, geometry);
     drawPaletteStrip(context, settings.palette, geometry, item.palette);
-    drawWatermark(context, settings.watermark, geometry, item);
+    drawWatermark(context, settings, geometry, item);
     return {
         canvas: c,
         geometry
@@ -3943,6 +4045,10 @@ async function ensureFonts(settings) {
     if (f.type === "label") {
         styles.push({ on: true, font: "Inter", weight: 600, italic: false });
     }
+    let logo = settings.watermark;
+    if (logo && logo.on && (logo.version === "lockup" || logo.version === "stacked")) {
+        styles.push({ on: true, font: logo.lockupFont, weight: logo.lockupWeight, italic: false });
+    }
     for (let style of styles) {
         if (!style || !style.on || style.font === "system-ui") {
             continue;
@@ -3965,7 +4071,6 @@ async function ensureFonts(settings) {
     if (need.length) {
         await Promise.race([Promise.all(need), new Promise((r) => setTimeout(r, 2000))]);
     }
-    await ensureLogos(settings);
 }
 
 if (document.fonts && document.fonts.addEventListener) {
@@ -4510,8 +4615,8 @@ function LOGOS(k, label, context = {}) {
     };
 }
 
-function hasLogos() {
-    return logoList().length > 0;
+function logoOn(settings) {
+    return !!settings.watermark.on;
 }
 
 function AREA(k, label, context = {}) {
@@ -4933,12 +5038,62 @@ let SCHEMA = [
         title: "Logo",
         id: "watermark",
         items: [
-            LOGOS("watermark.version", "Your logo versions"),
-            TOG("watermark.on", "Show the logo on posts", { show: hasLogos }),
-            NOTE(
-                "Size is in pixels at 1080 wide, so the logo comes out identical on every post, whatever the photo, ratio or platform. Auto picks the version that stands out most against what's behind it.",
-                { show: hasLogos }
+            TOG("watermark.on", "Put my logo on posts"),
+            LOGOS("watermark.version", "Version", { show: logoOn }),
+            TXT("watermark.lockupText", "Name next to the mark", {
+                placeholder: "{handle} or contemelia",
+                show: (settings) => logoOn(settings) && ["lockup", "stacked"].includes(settings.watermark.version)
+            }),
+            SEL("watermark.lockupFont", "Name font", FONTS.map((font) => [font, font]), {
+                show: (settings) => logoOn(settings) && ["lockup", "stacked"].includes(settings.watermark.version)
+            }),
+            SEG(
+                "watermark.lockupWeight",
+                "Name weight",
+                [
+                    [300, "Light"],
+                    [400, "Regular"],
+                    [500, "Medium"],
+                    [700, "Bold"]
+                ],
+                { show: (settings) => logoOn(settings) && ["lockup", "stacked"].includes(settings.watermark.version) }
             ),
+            RNG("watermark.lineWeight", "Line weight", 0, 100, 1, "", {
+                show: (settings) => logoOn(settings) && ["outline", "ring"].includes(settings.watermark.version)
+            }),
+            SEL(
+                "watermark.tint",
+                "Colour",
+                [
+                    ["auto", "Auto (light or dark, whichever shows)"],
+                    ["brand", "Contemelia grey (#e6e7e8)"],
+                    ["dark", "Dark"],
+                    ["white", "White"],
+                    ["black", "Black"],
+                    ["photo", "Taken from the photo"],
+                    ["custom", "Custom"]
+                ],
+                { show: logoOn }
+            ),
+            COL("watermark.tintColor", "Custom colour", {
+                show: (settings) => logoOn(settings) && settings.watermark.tint === "custom"
+            }),
+            SEL(
+                "watermark.second",
+                "Second colour",
+                [
+                    ["auto", "Auto (contrasts the first)"],
+                    ["brand", "Contemelia grey"],
+                    ["dark", "Dark"],
+                    ["photo", "Taken from the photo"],
+                    ["custom", "Custom"]
+                ],
+                { show: (settings) => logoOn(settings) && ["twotone", "disc"].includes(settings.watermark.version) }
+            ),
+            COL("watermark.secondColor", "Custom second colour", {
+                show: (settings) =>
+                    logoOn(settings) && ["twotone", "disc"].includes(settings.watermark.version) && settings.watermark.second === "custom"
+            }),
             SEG(
                 "watermark.sizeMode",
                 "Keep the same",
@@ -4947,9 +5102,13 @@ let SCHEMA = [
                     ["width", "Width"],
                     ["height", "Height"]
                 ],
-                { show: hasLogos }
+                { show: logoOn }
             ),
-            RNG("watermark.px", "Size", 20, 600, 1, "px", { show: hasLogos }),
+            RNG("watermark.px", "Size", 16, 600, 1, "px", { show: logoOn }),
+            NOTE(
+                "Size is in pixels at 1080 wide, so the logo comes out identical on every post, whatever the photo, ratio or platform. Visual size keeps the mark and the wider lockups equally heavy.",
+                { show: logoOn }
+            ),
             SEL(
                 "watermark.pos",
                 "Position",
@@ -4964,7 +5123,7 @@ let SCHEMA = [
                     ["bc", "Bottom centre"],
                     ["br", "Bottom right"]
                 ],
-                { show: hasLogos }
+                { show: logoOn }
             ),
             SEG(
                 "watermark.zone",
@@ -4973,34 +5132,18 @@ let SCHEMA = [
                     ["canvas", "Post edge"],
                     ["photo", "Photo edge"]
                 ],
-                { show: hasLogos }
+                { show: logoOn }
             ),
-            RNG("watermark.inset", "Inset", 0, 200, 1, "px", { show: hasLogos }),
-            RNG("watermark.rotation", "Rotation", -90, 90, 1, "°", { show: hasLogos }),
-            RNG("watermark.opacity", "Opacity", 5, 100, 1, "%", { show: hasLogos }),
-            SEL("watermark.blend", "Blending", LOGO_BLENDS, { show: hasLogos }),
-            SEL(
-                "watermark.tint",
-                "Colour",
-                [
-                    ["none", "Original colours"],
-                    ["auto", "Auto (black or white, whichever shows)"],
-                    ["white", "White"],
-                    ["black", "Black"],
-                    ["photo", "Taken from the photo"],
-                    ["custom", "Custom"]
-                ],
-                { show: hasLogos }
-            ),
-            COL("watermark.tintColor", "Custom colour", {
-                show: (settings) => hasLogos() && settings.watermark.tint === "custom"
-            }),
-            SEL("watermark.effect", "Effect", LOGO_EFFECTS, { show: hasLogos }),
+            RNG("watermark.inset", "Inset", 0, 200, 1, "px", { show: logoOn }),
+            RNG("watermark.rotation", "Rotation", -90, 90, 1, "°", { show: logoOn }),
+            RNG("watermark.opacity", "Opacity", 5, 100, 1, "%", { show: logoOn }),
+            SEL("watermark.blend", "Blending", LOGO_BLENDS, { show: logoOn }),
+            SEL("watermark.effect", "Effect", LOGO_EFFECTS, { show: logoOn }),
             COL("watermark.effectColor", "Effect colour", {
-                show: (settings) => hasLogos() && ["shadow", "glow", "outline", "plate", "knockout"].includes(settings.watermark.effect)
+                show: (settings) => logoOn(settings) && ["shadow", "glow", "outline", "plate", "knockout"].includes(settings.watermark.effect)
             }),
             RNG("watermark.effectAmount", "Effect strength", 0, 100, 1, "", {
-                show: (settings) => hasLogos() && settings.watermark.effect !== "none"
+                show: (settings) => logoOn(settings) && settings.watermark.effect !== "none"
             })
         ]
     },
@@ -5396,79 +5539,27 @@ function makeControl(entry) {
             break;
         }
         case "logos": {
-            let input = makeElement("input", {
-                type: "file",
-                accept: "image/png,image/svg+xml,image/webp,image/jpeg",
-                multiple: true,
-                hidden: true
-            });
             let shelf = makeElement("div", { class: "logo-shelf" });
-            let add = makeElement("button", { type: "button", class: "btn sm", onclick: () => input.click() }, "+ Add versions");
-            input.addEventListener("change", async () => {
-                let files = [...input.files];
-                input.value = "";
-                if (files.length) {
-                    await addLogos(files);
-                }
-            });
-            row.append(shelf, makeElement("div", { class: "col" }, add), input);
+            row.append(shelf);
             update = () => {
-                let chosen = getPath(currentSettings(), entry.k);
-                let tiles = [];
-                if (logoList().length > 1) {
-                    tiles.push(
+                let settings = currentSettings(),
+                    chosen = getPath(settings, entry.k);
+                let colors = logoColors(settings.watermark, 0.15, null);
+                shelf.replaceChildren(
+                    ...LOGO_VERSIONS.map(([key, name]) =>
                         makeElement(
                             "button",
                             {
                                 type: "button",
-                                class: "logo-tile auto" + (chosen === "auto" ? " on" : ""),
-                                onclick: () => set(entry.k, "auto")
+                                class: "logo-tile" + (chosen === key ? " on" : ""),
+                                title: name,
+                                onclick: () => set(entry.k, key)
                             },
-                            makeElement("span", { class: "logo-auto" }, "A"),
-                            makeElement("span", { class: "logo-name" }, "Auto")
+                            logoPreview(settings.watermark, settings, key, colors, 80),
+                            makeElement("span", { class: "logo-name" }, name)
                         )
-                    );
-                }
-                for (let logo of logoList()) {
-                    let remove = makeElement(
-                        "span",
-                        {
-                            class: "logo-x",
-                            title: "Remove this version",
-                            onclick: (e) => {
-                                e.stopPropagation();
-                                if (confirm(`Remove "${logo.name}" from your logos?`)) {
-                                    removeLogo(logo.id);
-                                }
-                            }
-                        },
-                        "×"
-                    );
-                    tiles.push(
-                        makeElement(
-                            "button",
-                            {
-                                type: "button",
-                                class: "logo-tile" + (chosen === logo.id || (chosen === "auto" && logoList().length === 1) ? " on" : ""),
-                                title: logo.name,
-                                onclick: () => set(entry.k, logo.id)
-                            },
-                            makeElement("img", { src: logo.data, alt: logo.name }),
-                            makeElement("span", { class: "logo-name" }, logo.name),
-                            remove
-                        )
-                    );
-                }
-                if (!tiles.length) {
-                    tiles.push(
-                        makeElement(
-                            "p",
-                            { class: "note" },
-                            "Add your logo, ideally a few versions: light, dark, mark only, wordmark. Transparent PNG or SVG works best."
-                        )
-                    );
-                }
-                shelf.replaceChildren(...tiles);
+                    )
+                );
             };
             break;
         }
@@ -5675,7 +5766,6 @@ function exportJSON(list, name) {
                     {
                         app: "matte",
                         version: 1,
-                        logos: logoList().filter((logo) => list.some((p) => p.s.watermark.version === logo.id || p.s.watermark.version === "auto")),
                         profiles: list.map((p) => ({
                             name: p.name,
                             kind: p.kind,
@@ -5703,11 +5793,6 @@ async function importJSON(file) {
         }
         let added = 0,
             updated = 0;
-        for (let logo of Array.isArray(j.logos) ? j.logos : []) {
-            if (logo && logo.id && logo.data && !logoById(logo.id)) {
-                logoList().push({ id: logo.id, name: logo.name || "Logo", data: logo.data });
-            }
-        }
         for (let p of list) {
             let settings = deepMerge(clone(DEFAULTS), p.s || {});
             let ex = state.profiles.find((q) => q.name === p.name);

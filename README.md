@@ -27,7 +27,11 @@ To run it locally, just open `index.html` in a browser.
 - **Colour**: film looks (Portra, Gold 200, Ektar, Cinestill, Expired, Tri-X, HP5) that fill in exposure, contrast, warmth, tint, saturation, fade and black & white, plus vignette and light leaks. Hold **Original** (or the `\` key) to compare with the untouched photo.
 - **Multi-photo posts**: pick a layout for a photo (diptych, triptych, grid of 4, contact sheet) and it takes that photo plus the next ones in the queue as one post. Drag inside a cell to move that photo.
 - **Palette strip**: the photo's dominant colours as swatches in the border, optionally with hex codes. The background can also use one of those colours.
-- **Logo**: keep several versions of your logo (light, dark, mark, wordmark) in one library and pick one per profile, or Auto, which uses whichever stands out most against what's behind it. The size is in pixels at 1080 wide (same visual size, width or height), so the logo is identical on every post, ratio and platform. Options: position, measured from the post or the photo edge, inset, rotation, opacity, 12 blend modes, colour (original, auto black/white, white, black, from the photo, custom), and effects (drop shadow, glow, outline, embossed, debossed, on a plate, cut out of a plate, frosted glass).
+- **Logo**: puts the Contemelia mark on posts, drawn from the vector paths in `Assets/contemelia.svg`. There are 9 versions: mark, outer arc, inner arc, outline, two-tone, disc, in a ring, mark + name and stacked. The size is in pixels at 1080 wide (same visual size, width or height), so the logo is identical on every post, ratio and platform. Options:
+  - colour: auto light/dark, Contemelia grey, dark, white, black, from the photo or custom, plus a second colour for two-tone and disc
+  - placement: position, measured from the post or photo edge, inset, rotation, opacity
+  - 12 blend modes
+  - effects: drop shadow, glow, outline, embossed, debossed, on a plate, cut out of a plate, frosted glass
 - **Lock look**: freezes a post's style and crop so later profile changes leave it alone. **Apply crop to all** copies zoom, position and split to every other photo.
 - **Caption writer**: a caption template with `{hashtags}`. The finished caption sits under the preview with a Copy button and gets copied when you Share.
 - **Story**: a 1080×1920 version of the post with the lower third free for the post sticker (Story tab, or Story in the photo bar).
