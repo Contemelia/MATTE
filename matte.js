@@ -329,14 +329,48 @@ let PALETTE_DEF = {
 
 let WATERMARK_DEF = {
     on: false,
-    data: "",
+    version: "auto",
     pos: "br",
     zone: "canvas",
-    size: 9,
-    opacity: 80,
-    inset: 36,
-    tint: "none"
+    sizeMode: "area",
+    px: 120,
+    opacity: 85,
+    inset: 40,
+    rotation: 0,
+    blend: "source-over",
+    tint: "none",
+    tintColor: "#ffffff",
+    effect: "none",
+    effectColor: "#000000",
+    effectAmount: 50
 };
+
+let LOGO_BLENDS = [
+    ["source-over", "Normal"],
+    ["multiply", "Multiply"],
+    ["screen", "Screen"],
+    ["overlay", "Overlay"],
+    ["soft-light", "Soft light"],
+    ["hard-light", "Hard light"],
+    ["color-dodge", "Colour dodge"],
+    ["color-burn", "Colour burn"],
+    ["difference", "Difference"],
+    ["exclusion", "Exclusion"],
+    ["luminosity", "Luminosity"],
+    ["color", "Colour"]
+];
+
+let LOGO_EFFECTS = [
+    ["none", "None"],
+    ["shadow", "Drop shadow"],
+    ["glow", "Glow"],
+    ["outline", "Outline"],
+    ["emboss", "Embossed"],
+    ["deboss", "Debossed (pressed in)"],
+    ["plate", "On a plate"],
+    ["knockout", "Cut out of a plate"],
+    ["glass", "Frosted glass plate"]
+];
 
 let LAYOUTS = [
     ["single", "Single photo"],
@@ -1010,6 +1044,16 @@ function loadState() {
             j.newestFirst = j.newestFirst !== false;
             j.guide = j.guide !== false;
             j.keepPhotos = j.keepPhotos !== false;
+            j.logos = Array.isArray(j.logos) ? j.logos : [];
+            j.profiles.forEach((p) => {
+                // older versions kept one logo inside each profile
+                if (p.s.watermark.data) {
+                    let logo = { id: uid(), name: "Logo", data: p.s.watermark.data };
+                    j.logos.push(logo);
+                    p.s.watermark.version = logo.id;
+                    delete p.s.watermark.data;
+                }
+            });
             return j;
         }
     }
@@ -1032,6 +1076,7 @@ function loadState() {
         active: "p1",
         newestFirst: true,
         keepPhotos: true,
+        logos: [],
         guide: true
     };
 }
@@ -3085,79 +3130,347 @@ function drawPaletteStrip(context, paletteSettings, geometry, colors) {
     context.restore();
 }
 
-let watermarkCache = new Map();
-
-function watermarkImage(data) {
-    if (!data) {
-        return null;
+// Logos
+// Every version lives in one library (state.logos) and each profile picks a version, or Auto.
+// Sizes are pixels at 1080 wide, so the logo is the same size on every post, ratio and platform.
+function logoList() {
+    if (!Array.isArray(state.logos)) {
+        state.logos = [];
     }
-    let entry = watermarkCache.get(data);
-    if (!entry) {
+    return state.logos;
+}
+
+function logoById(id) {
+    return logoList().find((logo) => logo.id === id) || null;
+}
+
+let logoCache = new Map();
+
+function logoEntry(logo) {
+    let entry = logoCache.get(logo.id);
+    if (!entry || entry.data !== logo.data) {
         let img = new Image();
-        entry = { img, ready: false };
+        entry = { img, data: logo.data, ready: false, luma: 0.5, failed: false };
         img.onload = () => {
             entry.ready = true;
+            entry.luma = logoLuma(img);
             schedule();
         };
-        img.src = data;
-        watermarkCache.set(data, entry);
+        img.onerror = () => {
+            entry.failed = true;
+        };
+        img.src = logo.data;
+        logoCache.set(logo.id, entry);
     }
-    return entry.ready ? entry.img : null;
+    return entry;
 }
 
-async function ensureWatermark(settings) {
+// Average brightness of the visible pixels, used to pick the version that stands out best
+function logoLuma(img) {
+    let size = 32,
+        c = createCanvas(size, size),
+        context = c.getContext("2d", { willReadFrequently: true });
+    context.drawImage(img, 0, 0, size, size);
+    let d = context.getImageData(0, 0, size, size).data;
+    let total = 0,
+        weight = 0;
+    for (let i = 0; i < d.length; i += 4) {
+        let a = d[i + 3] / 255;
+        total += ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255) * a;
+        weight += a;
+    }
+    return weight ? total / weight : 0.5;
+}
+
+function logosFor(watermarkSettings) {
+    if (watermarkSettings.version === "auto") {
+        return logoList();
+    }
+    let logo = logoById(watermarkSettings.version);
+    return logo ? [logo] : logoList().slice(0, 1);
+}
+
+async function ensureLogos(settings) {
     let w = settings.watermark;
-    if (!w || !w.on || !w.data) {
-        return;
-    }
-    watermarkImage(w.data);
-    let entry = watermarkCache.get(w.data);
-    if (entry && !entry.ready) {
-        await new Promise((resolve) => {
-            entry.img.addEventListener("load", resolve, { once: true });
-            entry.img.addEventListener("error", resolve, { once: true });
-            setTimeout(resolve, 2000);
-        });
-    }
-}
-
-function drawWatermark(context, watermarkSettings, geometry) {
-    let w = watermarkSettings;
     if (!w || !w.on) {
         return;
     }
-    let img = watermarkImage(w.data);
-    if (!img || !img.naturalWidth) {
+    let waits = logosFor(w).map((logo) => {
+        let entry = logoEntry(logo);
+        if (entry.ready || entry.failed) {
+            return null;
+        }
+        return new Promise((resolve) => {
+            entry.img.addEventListener("load", resolve, { once: true });
+            entry.img.addEventListener("error", resolve, { once: true });
+        });
+    });
+    await Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, 2000))]);
+}
+
+function sampleLuma(context, rect) {
+    let c = createCanvas(8, 8),
+        sc = c.getContext("2d", { willReadFrequently: true });
+    let x = clamp(rect.x, 0, context.canvas.width - 1),
+        y = clamp(rect.y, 0, context.canvas.height - 1);
+    let w = Math.max(1, Math.min(rect.w, context.canvas.width - x)),
+        h = Math.max(1, Math.min(rect.h, context.canvas.height - y));
+    sc.drawImage(context.canvas, x, y, w, h, 0, 0, 8, 8);
+    let d = sc.getImageData(0, 0, 8, 8).data;
+    let total = 0;
+    for (let i = 0; i < d.length; i += 4) {
+        total += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+    }
+    return total / 64;
+}
+
+function logoSize(watermarkSettings, img, k) {
+    let base = watermarkSettings.px * k,
+        ar = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+    if (watermarkSettings.sizeMode === "width") {
+        return { w: base, h: base / ar };
+    }
+    if (watermarkSettings.sizeMode === "height") {
+        return { w: base * ar, h: base };
+    }
+    // same visual weight: a wide wordmark and a square mark cover the same area
+    return { w: base * Math.sqrt(ar), h: base / Math.sqrt(ar) };
+}
+
+function logoPlace(watermarkSettings, area, size, k) {
+    let inset = watermarkSettings.inset * k,
+        row = watermarkSettings.pos[0],
+        col = watermarkSettings.pos[1];
+    let x = col === "l" ? area.x + inset : col === "r" ? area.x + area.w - inset - size.w : area.x + (area.w - size.w) / 2;
+    let y = row === "t" ? area.y + inset : row === "b" ? area.y + area.h - inset - size.h : area.y + (area.h - size.h) / 2;
+    return { x, y, w: size.w, h: size.h };
+}
+
+function silhouette(src, color) {
+    let c = createCanvas(src.width, src.height),
+        context = c.getContext("2d");
+    context.drawImage(src, 0, 0);
+    context.globalCompositeOperation = "source-in";
+    context.fillStyle = color;
+    context.fillRect(0, 0, c.width, c.height);
+    return c;
+}
+
+function hexAlpha(hex, alpha) {
+    let v = String(hex || "#000000").replace("#", "");
+    if (v.length === 3) {
+        v = v
+            .split("")
+            .map((ch) => ch + ch)
+            .join("");
+    }
+    let n = parseInt(v, 16) || 0;
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+function drawWatermark(context, watermarkSettings, geometry, item) {
+    let w = watermarkSettings;
+    if (!w || !w.on || !logoList().length) {
         return;
     }
-    let k = geometry.k,
-        area = w.zone === "photo" ? geometry.vis : { x: 0, y: 0, w: geometry.W, h: geometry.H };
+    let k = geometry.k;
+    let area = w.zone === "photo" ? geometry.vis : { x: 0, y: 0, w: geometry.W, h: geometry.H };
     if (geometry.n > 1 && w.zone !== "photo") {
         // keep the logo on the last slide of a split post
         area = { x: geometry.w * (geometry.n - 1), y: 0, w: geometry.w, h: geometry.H };
     }
-    let width = (w.size / 100) * geometry.w,
-        height = (width * img.naturalHeight) / img.naturalWidth,
-        inset = w.inset * k;
-    let col = w.pos[1],
-        row = w.pos[0];
-    let x = col === "l" ? area.x + inset : col === "r" ? area.x + area.w - inset - width : area.x + (area.w - width) / 2;
-    let y = row === "t" ? area.y + inset : row === "b" ? area.y + area.h - inset - height : area.y + (area.h - height) / 2;
-    let drawn = img;
-    if (w.tint !== "none") {
-        let layer = createCanvas(width, height),
-            lc = layer.getContext("2d");
-        lc.drawImage(img, 0, 0, layer.width, layer.height);
-        lc.globalCompositeOperation = "source-in";
-        lc.fillStyle = w.tint === "white" ? "#ffffff" : "#000000";
-        lc.fillRect(0, 0, layer.width, layer.height);
-        drawn = layer;
+    let candidates = logosFor(w)
+        .map((logo) => logoEntry(logo))
+        .filter((entry) => entry.ready);
+    if (!candidates.length) {
+        return;
+    }
+    // what sits behind the logo decides Auto version and Auto colour
+    let probe = logoPlace(w, area, logoSize(w, candidates[0].img, k), k);
+    let behind = sampleLuma(context, probe);
+    let strength = clamp(w.effectAmount / 100, 0, 1);
+    if (w.effect === "plate") {
+        // on a plate the logo sits on the plate colour, not on the photo
+        let n = parseInt(String(w.effectColor).replace("#", ""), 16) || 0;
+        let plateLuma = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+        let cover = 0.25 + 0.75 * strength;
+        behind = behind * (1 - cover) + plateLuma * cover;
+    }
+    else if (w.effect === "glass") {
+        behind = behind * 0.84 + 0.16;
+    }
+    let entry = candidates[0];
+    if (w.version === "auto" && candidates.length > 1) {
+        entry = candidates.reduce((best, next) => (Math.abs(next.luma - behind) > Math.abs(best.luma - behind) ? next : best));
+    }
+    let size = logoSize(w, entry.img, k);
+    let rect = logoPlace(w, area, size, k);
+    let layer = createCanvas(rect.w, rect.h),
+        lc = layer.getContext("2d");
+    lc.imageSmoothingQuality = "high";
+    lc.drawImage(entry.img, 0, 0, layer.width, layer.height);
+    let tint = null;
+    if (w.tint === "white" || w.tint === "black") {
+        tint = w.tint === "white" ? "#ffffff" : "#000000";
+    }
+    else if (w.tint === "auto") {
+        tint = behind < 0.55 ? "#ffffff" : "#000000";
+    }
+    else if (w.tint === "custom") {
+        tint = w.tintColor;
+    }
+    else if (w.tint === "photo" && item && item.palette && item.palette.length) {
+        // the photo's most saturated colour
+        let pick = item.palette.reduce((best, c) => (Math.max(...c) - Math.min(...c) > Math.max(...best) - Math.min(...best) ? c : best));
+        tint = rgbStr(pick);
+    }
+    if (tint) {
+        layer = silhouette(layer, tint);
+    }
+    let cx = rect.x + rect.w / 2,
+        cy = rect.y + rect.h / 2;
+    let pad = Math.min(rect.w, rect.h) * 0.45 + 10 * k;
+    let plate = { x: -rect.w / 2 - pad, y: -rect.h / 2 - pad, w: rect.w + pad * 2, h: rect.h + pad * 2 };
+    let plateRadius = Math.min(plate.h / 2, 18 * k);
+    if (w.effect === "glass") {
+        // frosted plate: blur whatever is behind it (drawn before rotation, axis-aligned)
+        let source = { x: cx + plate.x, y: cy + plate.y, w: plate.w, h: plate.h };
+        let copy = createCanvas(source.w, source.h);
+        copy.getContext("2d").drawImage(context.canvas, source.x, source.y, source.w, source.h, 0, 0, copy.width, copy.height);
+        context.save();
+        traceRoundedRect(context, source, plateRadius);
+        context.clip();
+        let blurred = createCanvas(source.w, source.h),
+            bc = blurred.getContext("2d");
+        if (CAN_FILTER) {
+            bc.filter = `blur(${(4 + 26 * strength) * k}px)`;
+            bc.drawImage(copy, -source.w * 0.1, -source.h * 0.1, source.w * 1.2, source.h * 1.2);
+        }
+        else {
+            let tiny = createCanvas(Math.max(2, source.w / (4 + 12 * strength)), Math.max(2, source.h / (4 + 12 * strength)));
+            tiny.getContext("2d").drawImage(copy, 0, 0, tiny.width, tiny.height);
+            bc.imageSmoothingQuality = "high";
+            bc.drawImage(tiny, 0, 0, source.w, source.h);
+        }
+        context.drawImage(blurred, source.x, source.y);
+        context.fillStyle = "rgba(255,255,255,0.16)";
+        context.fillRect(source.x, source.y, source.w, source.h);
+        context.restore();
+        context.save();
+        traceRoundedRect(context, source, plateRadius);
+        context.strokeStyle = "rgba(255,255,255,0.35)";
+        context.lineWidth = Math.max(1, 1.2 * k);
+        context.stroke();
+        context.restore();
     }
     context.save();
-    context.globalAlpha = clamp(w.opacity / 100, 0, 1);
-    context.drawImage(drawn, x, y, width, height);
+    context.translate(cx, cy);
+    context.rotate(((w.rotation || 0) * Math.PI) / 180);
+    let alpha = clamp(w.opacity / 100, 0, 1);
+    if (w.effect === "plate") {
+        context.save();
+        context.globalAlpha = alpha * (0.25 + 0.75 * strength);
+        context.fillStyle = w.effectColor;
+        traceRoundedRect(context, plate, plateRadius);
+        context.fill();
+        context.restore();
+    }
+    if (w.effect === "knockout") {
+        // a solid plate with the logo cut out, so the picture shows through the letters
+        let cut = createCanvas(plate.w, plate.h),
+            cc = cut.getContext("2d");
+        cc.fillStyle = w.effectColor;
+        traceRoundedRect(cc, { x: 0, y: 0, w: cut.width, h: cut.height }, plateRadius);
+        cc.fill();
+        cc.globalCompositeOperation = "destination-out";
+        cc.drawImage(layer, pad, pad, rect.w, rect.h);
+        context.globalAlpha = alpha * (0.35 + 0.65 * strength);
+        context.globalCompositeOperation = w.blend || "source-over";
+        context.drawImage(cut, plate.x, plate.y, plate.w, plate.h);
+        context.restore();
+        return;
+    }
+    let x = -rect.w / 2,
+        y = -rect.h / 2;
+    if (w.effect === "outline") {
+        let edge = silhouette(layer, w.effectColor),
+            d = (1 + 6 * strength) * k;
+        context.save();
+        context.globalAlpha = alpha;
+        for (let i = 0; i < 16; i++) {
+            let a = (i / 16) * Math.PI * 2;
+            context.drawImage(edge, x + Math.cos(a) * d, y + Math.sin(a) * d, rect.w, rect.h);
+        }
+        context.restore();
+    }
+    if (w.effect === "emboss" || w.effect === "deboss") {
+        let d = (1 + 3 * strength) * k;
+        let light = silhouette(layer, "#ffffff"),
+            dark = silhouette(layer, "#000000");
+        let raised = w.effect === "emboss";
+        context.save();
+        context.globalAlpha = alpha * (0.35 + 0.4 * strength);
+        context.drawImage(raised ? light : dark, x - d, y - d, rect.w, rect.h);
+        context.drawImage(raised ? dark : light, x + d, y + d, rect.w, rect.h);
+        context.restore();
+    }
+    context.globalAlpha = alpha;
+    context.globalCompositeOperation = w.blend || "source-over";
+    if (w.effect === "shadow") {
+        context.shadowColor = hexAlpha(w.effectColor, 0.35 + 0.4 * strength);
+        context.shadowBlur = (4 + 30 * strength) * k;
+        context.shadowOffsetY = (2 + 10 * strength) * k;
+    }
+    else if (w.effect === "glow") {
+        context.shadowColor = hexAlpha(w.effectColor, 0.6 + 0.4 * strength);
+        context.shadowBlur = (6 + 40 * strength) * k;
+        context.drawImage(layer, x, y, rect.w, rect.h);
+    }
+    context.drawImage(layer, x, y, rect.w, rect.h);
     context.restore();
 }
+
+async function addLogos(list) {
+    let files = [...list].filter((f) => (f.type || "").startsWith("image/") || /\.svg$/i.test(f.name));
+    let added = [];
+    for (let file of files) {
+        try {
+            let data = await logoDataURL(file);
+            let logo = { id: uid(), name: (file.name || "Logo").replace(/\.[^.]+$/, ""), data };
+            logoList().push(logo);
+            added.push(logo);
+        }
+        catch (e) {
+            toast(`Couldn't read ${file.name}`);
+        }
+    }
+    if (added.length) {
+        let settings = currentSettings();
+        settings.watermark.on = true;
+        if (logoList().length === added.length) {
+            settings.watermark.version = added[0].id;
+        }
+        save();
+        syncControls();
+        changed();
+        toast(`Added ${added.length} logo version${added.length === 1 ? "" : "s"}`);
+    }
+}
+
+function removeLogo(id) {
+    state.logos = logoList().filter((logo) => logo.id !== id);
+    logoCache.delete(id);
+    for (let profile of state.profiles) {
+        if (profile.s.watermark.version === id) {
+            profile.s.watermark.version = "auto";
+        }
+    }
+    save();
+    syncControls();
+    changed();
+}
+
+
 
 // Everything behind the photo
 function drawFrameBehind(context, frameSettings, geometry, data, seed) {
@@ -3347,7 +3660,7 @@ function frame(item, idx, total, settings, src, slideWidth, n) {
     drawText(context, settings.cap, data, geometry);
     drawText(context, settings.sig, data, geometry);
     drawPaletteStrip(context, settings.palette, geometry, item.palette);
-    drawWatermark(context, settings.watermark, geometry);
+    drawWatermark(context, settings.watermark, geometry, item);
     return {
         canvas: c,
         geometry
@@ -3652,7 +3965,7 @@ async function ensureFonts(settings) {
     if (need.length) {
         await Promise.race([Promise.all(need), new Promise((r) => setTimeout(r, 2000))]);
     }
-    await ensureWatermark(settings);
+    await ensureLogos(settings);
 }
 
 if (document.fonts && document.fonts.addEventListener) {
@@ -4188,13 +4501,17 @@ function SEL(k, label, opts, context = {}) {
     };
 }
 
-function IMG(k, label, context = {}) {
+function LOGOS(k, label, context = {}) {
     return {
         k,
-        type: "image",
+        type: "logos",
         label,
         ...context
     };
+}
+
+function hasLogos() {
+    return logoList().length > 0;
 }
 
 function AREA(k, label, context = {}) {
@@ -4613,11 +4930,26 @@ let SCHEMA = [
         ]
     },
     {
-        title: "Watermark",
+        title: "Logo",
         id: "watermark",
         items: [
-            IMG("watermark.data", "Logo (PNG or SVG)"),
-            TOG("watermark.on", "Show it", { show: (settings) => !!settings.watermark.data }),
+            LOGOS("watermark.version", "Your logo versions"),
+            TOG("watermark.on", "Show the logo on posts", { show: hasLogos }),
+            NOTE(
+                "Size is in pixels at 1080 wide, so the logo comes out identical on every post, whatever the photo, ratio or platform. Auto picks the version that stands out most against what's behind it.",
+                { show: hasLogos }
+            ),
+            SEG(
+                "watermark.sizeMode",
+                "Keep the same",
+                [
+                    ["area", "Visual size"],
+                    ["width", "Width"],
+                    ["height", "Height"]
+                ],
+                { show: hasLogos }
+            ),
+            RNG("watermark.px", "Size", 20, 600, 1, "px", { show: hasLogos }),
             SEL(
                 "watermark.pos",
                 "Position",
@@ -4632,30 +4964,44 @@ let SCHEMA = [
                     ["bc", "Bottom centre"],
                     ["br", "Bottom right"]
                 ],
-                { show: (settings) => !!settings.watermark.data }
+                { show: hasLogos }
             ),
             SEG(
                 "watermark.zone",
-                "Place it on",
+                "Measured from",
                 [
-                    ["canvas", "Whole post"],
-                    ["photo", "The photo"]
+                    ["canvas", "Post edge"],
+                    ["photo", "Photo edge"]
                 ],
-                { show: (settings) => !!settings.watermark.data }
+                { show: hasLogos }
             ),
-            RNG("watermark.size", "Width", 2, 40, 0.5, "%", { show: (settings) => !!settings.watermark.data }),
-            RNG("watermark.inset", "Inset", 0, 160, 1, "px", { show: (settings) => !!settings.watermark.data }),
-            RNG("watermark.opacity", "Opacity", 5, 100, 1, "%", { show: (settings) => !!settings.watermark.data }),
-            SEG(
+            RNG("watermark.inset", "Inset", 0, 200, 1, "px", { show: hasLogos }),
+            RNG("watermark.rotation", "Rotation", -90, 90, 1, "°", { show: hasLogos }),
+            RNG("watermark.opacity", "Opacity", 5, 100, 1, "%", { show: hasLogos }),
+            SEL("watermark.blend", "Blending", LOGO_BLENDS, { show: hasLogos }),
+            SEL(
                 "watermark.tint",
                 "Colour",
                 [
-                    ["none", "Original"],
+                    ["none", "Original colours"],
+                    ["auto", "Auto (black or white, whichever shows)"],
                     ["white", "White"],
-                    ["black", "Black"]
+                    ["black", "Black"],
+                    ["photo", "Taken from the photo"],
+                    ["custom", "Custom"]
                 ],
-                { show: (settings) => !!settings.watermark.data }
-            )
+                { show: hasLogos }
+            ),
+            COL("watermark.tintColor", "Custom colour", {
+                show: (settings) => hasLogos() && settings.watermark.tint === "custom"
+            }),
+            SEL("watermark.effect", "Effect", LOGO_EFFECTS, { show: hasLogos }),
+            COL("watermark.effectColor", "Effect colour", {
+                show: (settings) => hasLogos() && ["shadow", "glow", "outline", "plate", "knockout"].includes(settings.watermark.effect)
+            }),
+            RNG("watermark.effectAmount", "Effect strength", 0, 100, 1, "", {
+                show: (settings) => hasLogos() && settings.watermark.effect !== "none"
+            })
         ]
     },
     {
@@ -4831,7 +5177,7 @@ let openState = (() => {
 async function logoDataURL(file) {
     let { img, url } = await loadImage(file);
     let longest = Math.max(img.naturalWidth || 800, img.naturalHeight || 800);
-    let scale = Math.min(1, 900 / longest);
+    let scale = Math.min(1, 720 / longest);
     let c = createCanvas((img.naturalWidth || 800) * scale, (img.naturalHeight || 800) * scale);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
@@ -5049,48 +5395,80 @@ function makeControl(entry) {
             };
             break;
         }
-        case "image": {
-            let input = makeElement("input", { type: "file", accept: "image/png,image/svg+xml,image/webp,image/jpeg", hidden: true });
-            let preview = makeElement("img", { class: "logo-preview", alt: "" });
-            let choose = makeElement("button", { type: "button", class: "btn sm", onclick: () => input.click() }, "Choose image…");
-            let clear = makeElement(
-                "button",
-                {
-                    type: "button",
-                    class: "btn sm",
-                    onclick: () => {
-                        set(entry.k, "");
-                        setPath(currentSettings(), "watermark.on", false);
-                        syncControls();
-                    }
-                },
-                "Remove"
-            );
+        case "logos": {
+            let input = makeElement("input", {
+                type: "file",
+                accept: "image/png,image/svg+xml,image/webp,image/jpeg",
+                multiple: true,
+                hidden: true
+            });
+            let shelf = makeElement("div", { class: "logo-shelf" });
+            let add = makeElement("button", { type: "button", class: "btn sm", onclick: () => input.click() }, "+ Add versions");
             input.addEventListener("change", async () => {
-                let file = input.files[0];
+                let files = [...input.files];
                 input.value = "";
-                if (!file) {
-                    return;
-                }
-                try {
-                    let data = await logoDataURL(file);
-                    set(entry.k, data);
-                    setPath(currentSettings(), "watermark.on", true);
-                    syncControls();
-                    changed();
-                }
-                catch (e) {
-                    toast("Couldn't read that image");
+                if (files.length) {
+                    await addLogos(files);
                 }
             });
-            row.append(makeElement("div", { class: "col" }, preview, choose, clear), input);
+            row.append(shelf, makeElement("div", { class: "col" }, add), input);
             update = () => {
-                let value = getPath(currentSettings(), entry.k);
-                preview.hidden = !value;
-                clear.hidden = !value;
-                if (value && preview.src !== value) {
-                    preview.src = value;
+                let chosen = getPath(currentSettings(), entry.k);
+                let tiles = [];
+                if (logoList().length > 1) {
+                    tiles.push(
+                        makeElement(
+                            "button",
+                            {
+                                type: "button",
+                                class: "logo-tile auto" + (chosen === "auto" ? " on" : ""),
+                                onclick: () => set(entry.k, "auto")
+                            },
+                            makeElement("span", { class: "logo-auto" }, "A"),
+                            makeElement("span", { class: "logo-name" }, "Auto")
+                        )
+                    );
                 }
+                for (let logo of logoList()) {
+                    let remove = makeElement(
+                        "span",
+                        {
+                            class: "logo-x",
+                            title: "Remove this version",
+                            onclick: (e) => {
+                                e.stopPropagation();
+                                if (confirm(`Remove "${logo.name}" from your logos?`)) {
+                                    removeLogo(logo.id);
+                                }
+                            }
+                        },
+                        "×"
+                    );
+                    tiles.push(
+                        makeElement(
+                            "button",
+                            {
+                                type: "button",
+                                class: "logo-tile" + (chosen === logo.id || (chosen === "auto" && logoList().length === 1) ? " on" : ""),
+                                title: logo.name,
+                                onclick: () => set(entry.k, logo.id)
+                            },
+                            makeElement("img", { src: logo.data, alt: logo.name }),
+                            makeElement("span", { class: "logo-name" }, logo.name),
+                            remove
+                        )
+                    );
+                }
+                if (!tiles.length) {
+                    tiles.push(
+                        makeElement(
+                            "p",
+                            { class: "note" },
+                            "Add your logo, ideally a few versions: light, dark, mark only, wordmark. Transparent PNG or SVG works best."
+                        )
+                    );
+                }
+                shelf.replaceChildren(...tiles);
             };
             break;
         }
@@ -5297,6 +5675,7 @@ function exportJSON(list, name) {
                     {
                         app: "matte",
                         version: 1,
+                        logos: logoList().filter((logo) => list.some((p) => p.s.watermark.version === logo.id || p.s.watermark.version === "auto")),
                         profiles: list.map((p) => ({
                             name: p.name,
                             kind: p.kind,
@@ -5324,6 +5703,11 @@ async function importJSON(file) {
         }
         let added = 0,
             updated = 0;
+        for (let logo of Array.isArray(j.logos) ? j.logos : []) {
+            if (logo && logo.id && logo.data && !logoById(logo.id)) {
+                logoList().push({ id: logo.id, name: logo.name || "Logo", data: logo.data });
+            }
+        }
         for (let p of list) {
             let settings = deepMerge(clone(DEFAULTS), p.s || {});
             let ex = state.profiles.find((q) => q.name === p.name);
