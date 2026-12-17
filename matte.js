@@ -150,7 +150,8 @@ let TOKENS = [
     "hashtags"
 ];
 
-let PREVIEW_U = 720; // preview slide width in px
+let PREVIEW_U = 720; // smallest preview slide width in px
+let PREVIEW_TOP = 1600; // largest, so big screens stay sharp without slowing every edit
 let PREVIEW_MAX = 2048; // long side of the in-memory working copy
 let MAX_AREA = 15.5e6; // stay under iOS Safari's canvas area cap
 
@@ -174,9 +175,110 @@ let TEXT_DEF = {
     shadow: false
 };
 
+// Every block around or on the photo (text, place, camera data, palette, copyright pill, logo) names a slot:
+// zone (in the border or on the photo), edge (top or bottom) and side (left, centre or right).
+// Blocks in one slot stack, and a whole band shrinks until nothing in it overlaps.
+let ARRANGE_DEF = {
+    place: "center",
+    stack: "column",
+    gap: 14,
+    inset: 32,
+    alignTo: "photo"
+};
+
+let PLACE_DEF = {
+    on: false,
+    tpl: "{place}",
+    icon: "pin",
+    zone: "margin",
+    vert: "bottom",
+    align: "left",
+    font: "Inter",
+    weight: 500,
+    italic: false,
+    upper: false,
+    size: 26,
+    tracking: 0,
+    lh: 1.3,
+    color: "#161616",
+    opacity: 100,
+    shadow: false
+};
+
+let CAMERA_DEF = {
+    on: false,
+    style: "line",
+    zone: "margin",
+    vert: "bottom",
+    align: "left",
+    showCamera: true,
+    showLens: false,
+    showFocal: true,
+    showAperture: true,
+    showShutter: true,
+    showIso: true,
+    font: "IBM Plex Mono",
+    size: 19,
+    color: "#161616",
+    accent: "#ff5b1f",
+    opacity: 100,
+    shadow: false
+};
+
+let CAMERA_STYLES = [
+    ["line", "One line"],
+    ["stacked", "Camera over settings"],
+    ["chips", "Chips"],
+    ["icons", "With icons"],
+    ["table", "Labelled columns"],
+    ["card", "Spec card"],
+    ["film", "Film edge print"],
+    ["hud", "Viewfinder readout"],
+    ["badge", "Badge"]
+];
+
+let PILL_DEF = {
+    on: false,
+    tpl: "© {year} {handle}",
+    style: "solid",
+    zone: "margin",
+    vert: "bottom",
+    align: "right",
+    font: "Inter",
+    weight: 600,
+    upper: false,
+    size: 17,
+    tracking: 4,
+    fill: "#161616",
+    ink: "#ffffff",
+    opacity: 100
+};
+
+let PILL_STYLES = [
+    ["solid", "Solid"],
+    ["outline", "Outline"],
+    ["soft", "Soft tint"],
+    ["glass", "Frosted glass"],
+    ["split", "Split (© apart)"],
+    ["stamp", "Stamp"],
+    ["tag", "Tag"],
+    ["minimal", "Minimal"],
+    ["rule", "Rule above"]
+];
+
+let COLLAGE_DEF = {
+    radius: 0,
+    border: 0,
+    borderColor: "#ffffff",
+    scatter: 9
+};
+
 let FRAME_DEF = {
     type: "none",
     tilt: 0,
+    turn: 0,
+    turnPhoto: false,
+    fitTurn: true,
 
     // Floating card
     cardColor: "#ffffff",
@@ -321,6 +423,7 @@ let PALETTE_DEF = {
     size: 44,
     gap: 10,
     shape: "square",
+    zone: "margin",
     align: "right",
     vert: "bottom",
     offset: 28,
@@ -330,6 +433,10 @@ let PALETTE_DEF = {
 let WATERMARK_DEF = {
     on: false,
     version: "mark",
+    place: "layout",
+    area: "margin",
+    vert: "bottom",
+    align: "right",
     pos: "br",
     zone: "canvas",
     sizeMode: "area",
@@ -383,7 +490,13 @@ let LAYOUTS = [
     ["diptych", "Diptych (this + next)"],
     ["triptych", "Triptych (this + next 2)"],
     ["quad", "Grid of 4 (this + next 3)"],
-    ["contact", "Contact sheet (this + next 5)"]
+    ["contact", "Contact sheet (this + next 5)"],
+    ["feature3", "Collage: feature + 2"],
+    ["feature4", "Collage: feature + 3"],
+    ["mosaic5", "Collage: mosaic of 5"],
+    ["grid6", "Collage: grid of 6"],
+    ["grid9", "Collage: grid of 9"],
+    ["scatter", "Collage: scattered prints (4)"]
 ];
 
 let LAYOUT_SIZES = {
@@ -391,7 +504,44 @@ let LAYOUT_SIZES = {
     diptych: 2,
     triptych: 3,
     quad: 4,
-    contact: 6
+    contact: 6,
+    feature3: 3,
+    feature4: 4,
+    mosaic5: 5,
+    grid6: 6,
+    grid9: 9,
+    scatter: 4
+};
+
+// Collage cells as fractions of a tall box [x, y, w, h]; a wide box uses them transposed
+let COLLAGE_CELLS = {
+    feature3: [
+        [0, 0, 1, 0.62],
+        [0, 0.62, 0.5, 0.38],
+        [0.5, 0.62, 0.5, 0.38]
+    ],
+    feature4: [
+        [0, 0, 1, 0.6],
+        [0, 0.6, 1 / 3, 0.4],
+        [1 / 3, 0.6, 1 / 3, 0.4],
+        [2 / 3, 0.6, 1 / 3, 0.4]
+    ],
+    mosaic5: [
+        [0, 0, 0.58, 0.6],
+        [0.58, 0, 0.42, 0.3],
+        [0.58, 0.3, 0.42, 0.3],
+        [0, 0.6, 0.42, 0.4],
+        [0.42, 0.6, 0.58, 0.4]
+    ],
+    grid6: [
+        [0, 0, 0.5, 1 / 3],
+        [0.5, 0, 0.5, 1 / 3],
+        [0, 1 / 3, 0.5, 1 / 3],
+        [0.5, 1 / 3, 0.5, 1 / 3],
+        [0, 2 / 3, 0.5, 1 / 3],
+        [0.5, 2 / 3, 0.5, 1 / 3]
+    ],
+    grid9: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => [(i % 3) / 3, Math.floor(i / 3) / 3, 1 / 3, 1 / 3])
 };
 
 let PLATFORMS = {
@@ -462,6 +612,21 @@ let DEFAULTS = {
     watermark: {
         ...WATERMARK_DEF
     },
+    arrange: {
+        ...ARRANGE_DEF
+    },
+    place: {
+        ...PLACE_DEF
+    },
+    camera: {
+        ...CAMERA_DEF
+    },
+    pill: {
+        ...PILL_DEF
+    },
+    collage: {
+        ...COLLAGE_DEF
+    },
     groupGap: 12,
     contactMark: true,
     platform: "instagram",
@@ -496,6 +661,66 @@ function textStyle(o) {
 }
 
 let TEMPLATES = {
+    signature: {
+        name: "Signature",
+        sw: "#efece6",
+        s: {
+            fit: "contain",
+            frame: {
+                type: "none",
+                turn: 0,
+                tilt: 0
+            },
+            padX: 6,
+            padTop: 6,
+            padBottom: 19,
+            radius: 0,
+            shadow: 0,
+            strokeW: 0,
+            grain: 0,
+            bgMode: "solid",
+            bgColor: "#efece6",
+            arrange: {
+                ...ARRANGE_DEF,
+                place: "center",
+                gap: 12
+            },
+            cap: textStyle({ on: false }),
+            sig: textStyle({ on: false }),
+            place: {
+                ...PLACE_DEF,
+                on: true,
+                size: 30,
+                weight: 600,
+                color: "#161616"
+            },
+            camera: {
+                ...CAMERA_DEF,
+                on: true,
+                style: "icons",
+                size: 18,
+                color: "#3a3a3a",
+                accent: "#161616"
+            },
+            pill: {
+                ...PILL_DEF,
+                on: true,
+                style: "solid",
+                fill: "#161616",
+                ink: "#efece6"
+            },
+            watermark: {
+                on: true,
+                place: "layout",
+                area: "margin",
+                vert: "bottom",
+                align: "right",
+                tint: "dark",
+                effect: "none",
+                px: 64
+            }
+        }
+    },
     gallery: {
         name: "Gallery",
         sw: "#f4f2ee",
@@ -2002,75 +2227,6 @@ function drawLine(context, text, xa, y, align, track) {
     });
 }
 
-function drawText(context, style, data, geometry) {
-    if (!style || !style.on || !style.tpl) {
-        return;
-    }
-    let lines = buildLines(style.tpl, data);
-    if (!lines.length) {
-        return;
-    }
-    if (style.upper) {
-        lines = lines.map((l) => l.toUpperCase());
-    }
-    let k = geometry.k,
-        size = style.size * k,
-        lh = size * style.lh,
-        track = (style.tracking / 100) * size,
-        gap = style.gap * k;
-    context.save();
-    context.font = fontString(style, size);
-    context.fillStyle = style.color;
-    context.globalAlpha = clamp(style.opacity / 100, 0, 1);
-    context.textBaseline = "alphabetic";
-    let capH = context.measureText("H").actualBoundingBoxAscent || size * 0.72;
-    let blockH = (lines.length - 1) * lh + capH;
-    let visible =
-        geometry.outer.w > 0 && geometry.outer.h > 0
-            ? {
-                  ...geometry.outer
-              }
-            : {
-                  ...geometry.box
-              };
-    if (geometry.n > 1 && style.align === "center") {
-        // keep centred text off the seams: centre it on the last slide
-        let sx = geometry.w * (geometry.n - 1),
-            x0 = Math.max(visible.x, sx),
-            x1 = Math.min(visible.x + visible.w, geometry.W);
-        if (x1 > x0) {
-            visible = {
-                ...visible,
-                x: x0,
-                w: x1 - x0
-            };
-        }
-    }
-    let xa = style.align === "left" ? visible.x : style.align === "right" ? visible.x + visible.w : visible.x + visible.w / 2;
-    let top;
-    if (style.zone === "overlay") {
-        xa += style.align === "left" ? gap : style.align === "right" ? -gap : 0;
-        top = style.vert === "top" ? visible.y + gap : visible.y + visible.h - gap - blockH;
-        if (style.shadow) {
-            context.shadowColor = "rgba(0,0,0,.55)";
-            context.shadowBlur = 16 * k;
-            context.shadowOffsetY = 1 * k;
-        }
-    }
-    else if (style.vert === "bottom") {
-        let a = visible.y + visible.h,
-            b = geometry.H;
-        top = style.place === "hug" ? a + gap : style.place === "edge" ? b - gap - blockH : a + (b - a - blockH) / 2;
-    }
-    else {
-        let a = 0,
-            b = visible.y;
-        top = style.place === "hug" ? b - gap - blockH : style.place === "edge" ? a + gap : a + (b - a - blockH) / 2;
-    }
-    lines.forEach((ln, i) => drawLine(context, ln, xa, top + capH + i * lh, style.align, track));
-    context.restore();
-}
-
 // Frames
 function hashString(text) {
     let h = 2166136261;
@@ -3035,104 +3191,6 @@ function drawStampOver(context, frameSettings, geometry, data) {
     context.restore();
 }
 
-function drawMuseumLabel(context, frameSettings, geometry, data) {
-    let f = frameSettings,
-        k = geometry.k,
-        v = geometry.vis;
-    let title = buildLines(f.labelTitle || "", data),
-        body = buildLines(f.labelBody || "", data);
-    if (!title.length && !body.length) {
-        return;
-    }
-    let width = f.labelWidth * k,
-        pad = 18 * k,
-        titleSize = 21 * k,
-        bodySize = 16 * k;
-    let height = pad * 2 + title.length * titleSize * 1.3 + (title.length && body.length ? 8 * k : 0) + body.length * bodySize * 1.45;
-    let gap = 34 * k;
-    let x, y;
-    if (f.labelSide === "right") {
-        x = v.x + v.w + gap;
-        y = v.y + v.h - height;
-        if (x + width > geometry.W - 8 * k) {
-            x = v.x + v.w - width;
-            y = v.y + v.h + gap;
-        }
-    }
-    else if (f.labelSide === "below-left") {
-        x = v.x;
-        y = v.y + v.h + gap;
-    }
-    else {
-        x = v.x + v.w - width;
-        y = v.y + v.h + gap;
-    }
-    context.save();
-    context.shadowColor = "rgba(0,0,0,0.12)";
-    context.shadowBlur = 8 * k;
-    context.shadowOffsetY = 2 * k;
-    context.fillStyle = f.labelColor;
-    context.fillRect(x, y, width, height);
-    context.restore();
-    context.save();
-    context.fillStyle = f.labelInk;
-    context.textBaseline = "top";
-    context.textAlign = "left";
-    let cursor = y + pad;
-    context.font = `600 ${titleSize}px "Inter", system-ui, sans-serif`;
-    for (let line of title) {
-        context.fillText(line, x + pad, cursor, width - pad * 2);
-        cursor += titleSize * 1.3;
-    }
-    if (title.length && body.length) {
-        cursor += 8 * k;
-    }
-    context.globalAlpha = 0.72;
-    context.font = `400 ${bodySize}px "Inter", system-ui, sans-serif`;
-    for (let line of body) {
-        context.fillText(line, x + pad, cursor, width - pad * 2);
-        cursor += bodySize * 1.45;
-    }
-    context.restore();
-}
-
-function drawPaletteStrip(context, paletteSettings, geometry, colors) {
-    let p = paletteSettings;
-    if (!p || !p.on || !colors || !colors.length) {
-        return;
-    }
-    let k = geometry.k,
-        o = geometry.outer;
-    let shown = colors.slice(0, p.count),
-        size = p.size * k,
-        gap = p.gap * k;
-    let total = shown.length * size + (shown.length - 1) * gap;
-    let x = p.align === "left" ? o.x : p.align === "center" ? o.x + o.w / 2 - total / 2 : o.x + o.w - total;
-    let y = p.vert === "top" ? o.y - p.offset * k - size : o.y + o.h + p.offset * k;
-    context.save();
-    shown.forEach((color, i) => {
-        let cx = x + i * (size + gap);
-        context.fillStyle = rgbStr(color);
-        if (p.shape === "circle") {
-            context.beginPath();
-            context.arc(cx + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
-            context.fill();
-        }
-        else {
-            context.fillRect(cx, y, size, size);
-        }
-        if (p.hex) {
-            let luma = color[0] * 0.3 + color[1] * 0.59 + color[2] * 0.11;
-            context.font = `500 ${Math.max(8, size * 0.2)}px "JetBrains Mono", ui-monospace, monospace`;
-            context.textAlign = "center";
-            context.textBaseline = "top";
-            context.fillStyle = luma > 140 ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.75)";
-            context.fillText(rgbHex(color).toUpperCase(), cx + size / 2, y + size + size * 0.12);
-        }
-    });
-    context.restore();
-}
-
 // Logo
 // The Contemelia mark is drawn straight from its vector paths (Assets/contemelia.svg),
 // so it stays sharp at any size, works offline, and takes any colour.
@@ -3440,26 +3498,71 @@ function hexAlpha(hex, alpha) {
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-function drawWatermark(context, settings, geometry, item) {
-    let w = settings.watermark;
-    if (!w || !w.on) {
+// Where a rectangle in the current drawing space lands on the canvas itself
+function toDevice(context, rect) {
+    let t = context.getTransform();
+    return {
+        x: t.a * rect.x + t.c * rect.y + t.e,
+        y: t.b * rect.x + t.d * rect.y + t.f,
+        w: rect.w * Math.hypot(t.a, t.b),
+        h: rect.h * Math.hypot(t.c, t.d)
+    };
+}
+
+function deviceScale(context) {
+    let t = context.getTransform();
+    return Math.hypot(t.a, t.b) || 1;
+}
+
+// Frosted plate: blur whatever is already on the canvas behind a rounded rectangle
+function frostBehind(context, rect, radius, strength, k) {
+    let device = toDevice(context, rect);
+    if (device.w < 2 || device.h < 2) {
         return;
     }
-    let k = geometry.k;
-    let area = w.zone === "photo" ? geometry.vis : { x: 0, y: 0, w: geometry.W, h: geometry.H };
-    if (geometry.n > 1 && w.zone !== "photo") {
-        // keep the logo on the last slide of a split post
-        area = { x: geometry.w * (geometry.n - 1), y: 0, w: geometry.w, h: geometry.H };
+    let scale = device.w / Math.max(1, rect.w);
+    let copy = createCanvas(device.w, device.h);
+    copy.getContext("2d").drawImage(context.canvas, device.x, device.y, device.w, device.h, 0, 0, copy.width, copy.height);
+    let blurred = createCanvas(device.w, device.h),
+        bc = blurred.getContext("2d");
+    if (CAN_FILTER) {
+        bc.filter = `blur(${(4 + 26 * strength) * k * scale}px)`;
+        bc.drawImage(copy, -device.w * 0.1, -device.h * 0.1, device.w * 1.2, device.h * 1.2);
     }
+    else {
+        let tiny = createCanvas(Math.max(2, device.w / (4 + 12 * strength)), Math.max(2, device.h / (4 + 12 * strength)));
+        tiny.getContext("2d").drawImage(copy, 0, 0, tiny.width, tiny.height);
+        bc.imageSmoothingQuality = "high";
+        bc.drawImage(tiny, 0, 0, device.w, device.h);
+    }
+    context.save();
+    traceRoundedRect(context, rect, radius);
+    context.clip();
+    context.drawImage(blurred, rect.x, rect.y, rect.w, rect.h);
+    context.fillStyle = "rgba(255,255,255,0.16)";
+    context.fillRect(rect.x, rect.y, rect.w, rect.h);
+    context.restore();
+    context.save();
+    traceRoundedRect(context, rect, radius);
+    context.strokeStyle = "rgba(255,255,255,0.4)";
+    context.lineWidth = Math.max(1, 1.2 * k);
+    context.stroke();
+    context.restore();
+    copy.width = 0;
+    blurred.width = 0;
+}
+
+// The logo inside a rectangle. It is rendered at the canvas's own pixel size with room around it,
+// so the curve of the mark is never clipped and never resampled.
+function drawLogo(context, settings, rect, item, k) {
+    let w = settings.watermark;
     let text = lockupText(settings);
     let unit = logoLayout(w, text, 100);
-    let size = logoSize(w, unit.w / unit.h, k);
-    let rect = logoPlace(w, area, size, k);
+    let dev = deviceScale(context);
     // what sits behind the logo decides the Auto colour
-    let behind = sampleLuma(context, rect);
+    let behind = sampleLuma(context, toDevice(context, rect));
     let strength = clamp(w.effectAmount / 100, 0, 1);
     if (w.effect === "plate") {
-        // on a plate the logo sits on the plate colour, not on the photo
         let cover = 0.25 + 0.75 * strength;
         behind = behind * (1 - cover) + lumaOf(w.effectColor) * cover;
     }
@@ -3467,50 +3570,30 @@ function drawWatermark(context, settings, geometry, item) {
         behind = behind * 0.84 + 0.16;
     }
     let colors = logoColors(w, behind, item);
-    let layer = createCanvas(rect.w, rect.h),
+    let pad = Math.ceil(3 + Math.max(rect.w, rect.h) * dev * 0.04);
+    let layer = createCanvas(rect.w * dev + pad * 2, rect.h * dev + pad * 2),
         lc = layer.getContext("2d");
     lc.imageSmoothingQuality = "high";
+    lc.translate(pad, pad);
+    lc.scale(dev, dev);
     drawLogoVersion(lc, w, logoLayout(w, text, 100 * (rect.h / unit.h)), colors, text);
+    let padLocal = pad / dev,
+        layerW = layer.width / dev,
+        layerH = layer.height / dev;
     let cx = rect.x + rect.w / 2,
         cy = rect.y + rect.h / 2;
-    let pad = Math.min(rect.w, rect.h) * 0.45 + 10 * k;
-    let plate = { x: -rect.w / 2 - pad, y: -rect.h / 2 - pad, w: rect.w + pad * 2, h: rect.h + pad * 2 };
+    let platePad = Math.min(rect.w, rect.h) * 0.45 + 10 * k;
+    let plate = { x: -rect.w / 2 - platePad, y: -rect.h / 2 - platePad, w: rect.w + platePad * 2, h: rect.h + platePad * 2 };
     let plateRadius = Math.min(plate.h / 2, 18 * k);
     if (w.effect === "glass") {
-        // frosted plate: blur whatever is behind it (drawn before rotation, axis-aligned)
-        let source = { x: cx + plate.x, y: cy + plate.y, w: plate.w, h: plate.h };
-        let copy = createCanvas(source.w, source.h);
-        copy.getContext("2d").drawImage(context.canvas, source.x, source.y, source.w, source.h, 0, 0, copy.width, copy.height);
-        context.save();
-        traceRoundedRect(context, source, plateRadius);
-        context.clip();
-        let blurred = createCanvas(source.w, source.h),
-            bc = blurred.getContext("2d");
-        if (CAN_FILTER) {
-            bc.filter = `blur(${(4 + 26 * strength) * k}px)`;
-            bc.drawImage(copy, -source.w * 0.1, -source.h * 0.1, source.w * 1.2, source.h * 1.2);
-        }
-        else {
-            let tiny = createCanvas(Math.max(2, source.w / (4 + 12 * strength)), Math.max(2, source.h / (4 + 12 * strength)));
-            tiny.getContext("2d").drawImage(copy, 0, 0, tiny.width, tiny.height);
-            bc.imageSmoothingQuality = "high";
-            bc.drawImage(tiny, 0, 0, source.w, source.h);
-        }
-        context.drawImage(blurred, source.x, source.y);
-        context.fillStyle = "rgba(255,255,255,0.16)";
-        context.fillRect(source.x, source.y, source.w, source.h);
-        context.restore();
-        context.save();
-        traceRoundedRect(context, source, plateRadius);
-        context.strokeStyle = "rgba(255,255,255,0.35)";
-        context.lineWidth = Math.max(1, 1.2 * k);
-        context.stroke();
-        context.restore();
+        frostBehind(context, { x: cx + plate.x, y: cy + plate.y, w: plate.w, h: plate.h }, plateRadius, strength, k);
     }
     context.save();
     context.translate(cx, cy);
     context.rotate(((w.rotation || 0) * Math.PI) / 180);
     let alpha = clamp(w.opacity / 100, 0, 1);
+    let x = -rect.w / 2 - padLocal,
+        y = -rect.h / 2 - padLocal;
     if (w.effect === "plate") {
         context.save();
         context.globalAlpha = alpha * (0.25 + 0.75 * strength);
@@ -3521,21 +3604,22 @@ function drawWatermark(context, settings, geometry, item) {
     }
     if (w.effect === "knockout") {
         // a solid plate with the logo cut out, so the picture shows through the letters
-        let cut = createCanvas(plate.w, plate.h),
+        let cut = createCanvas(plate.w * dev, plate.h * dev),
             cc = cut.getContext("2d");
+        cc.scale(dev, dev);
         cc.fillStyle = w.effectColor;
-        traceRoundedRect(cc, { x: 0, y: 0, w: cut.width, h: cut.height }, plateRadius);
+        traceRoundedRect(cc, { x: 0, y: 0, w: plate.w, h: plate.h }, plateRadius);
         cc.fill();
         cc.globalCompositeOperation = "destination-out";
-        cc.drawImage(layer, pad, pad, rect.w, rect.h);
+        cc.drawImage(layer, platePad - padLocal, platePad - padLocal, layerW, layerH);
         context.globalAlpha = alpha * (0.35 + 0.65 * strength);
         context.globalCompositeOperation = w.blend || "source-over";
         context.drawImage(cut, plate.x, plate.y, plate.w, plate.h);
         context.restore();
+        cut.width = 0;
+        layer.width = 0;
         return;
     }
-    let x = -rect.w / 2,
-        y = -rect.h / 2;
     if (w.effect === "outline") {
         let edge = silhouette(layer, w.effectColor),
             d = (1 + 6 * strength) * k;
@@ -3543,7 +3627,7 @@ function drawWatermark(context, settings, geometry, item) {
         context.globalAlpha = alpha;
         for (let i = 0; i < 16; i++) {
             let a = (i / 16) * Math.PI * 2;
-            context.drawImage(edge, x + Math.cos(a) * d, y + Math.sin(a) * d, rect.w, rect.h);
+            context.drawImage(edge, x + Math.cos(a) * d, y + Math.sin(a) * d, layerW, layerH);
         }
         context.restore();
     }
@@ -3554,25 +3638,1108 @@ function drawWatermark(context, settings, geometry, item) {
         let raised = w.effect === "emboss";
         context.save();
         context.globalAlpha = alpha * (0.35 + 0.4 * strength);
-        context.drawImage(raised ? light : dark, x - d, y - d, rect.w, rect.h);
-        context.drawImage(raised ? dark : light, x + d, y + d, rect.w, rect.h);
+        context.drawImage(raised ? light : dark, x - d, y - d, layerW, layerH);
+        context.drawImage(raised ? dark : light, x + d, y + d, layerW, layerH);
         context.restore();
     }
     context.globalAlpha = alpha;
     context.globalCompositeOperation = w.blend || "source-over";
     if (w.effect === "shadow") {
         context.shadowColor = hexAlpha(w.effectColor, 0.35 + 0.4 * strength);
-        context.shadowBlur = (4 + 30 * strength) * k;
-        context.shadowOffsetY = (2 + 10 * strength) * k;
+        context.shadowBlur = (4 + 30 * strength) * k * dev;
+        context.shadowOffsetY = (2 + 10 * strength) * k * dev;
     }
     else if (w.effect === "glow") {
         context.shadowColor = hexAlpha(w.effectColor, 0.6 + 0.4 * strength);
-        context.shadowBlur = (6 + 40 * strength) * k;
-        context.drawImage(layer, x, y, rect.w, rect.h);
+        context.shadowBlur = (6 + 40 * strength) * k * dev;
+        context.drawImage(layer, x, y, layerW, layerH);
     }
-    context.drawImage(layer, x, y, rect.w, rect.h);
+    context.drawImage(layer, x, y, layerW, layerH);
+    context.restore();
+    layer.width = 0;
+}
+
+// The logo on its own, placed freely from a corner (the older way of placing it)
+function drawFreeLogo(context, settings, geometry, item) {
+    let w = settings.watermark;
+    let k = geometry.k;
+    let area = w.zone === "photo" ? geometry.photoBox : { x: 0, y: 0, w: geometry.W, h: geometry.H };
+    if (geometry.n > 1 && w.zone !== "photo") {
+        // keep the logo on the last slide of a split post
+        area = { x: geometry.w * (geometry.n - 1), y: 0, w: geometry.w, h: geometry.H };
+    }
+    let unit = logoLayout(w, lockupText(settings), 100);
+    let size = logoSize(w, unit.w / unit.h, k);
+    drawLogo(context, settings, logoPlace(w, area, size, k), item, k);
+}
+
+
+
+// Overlays
+// Text, place, camera settings, palette, copyright pill and logo are all blocks. Each block names a slot,
+// blocks in a slot stack, and each band (border top, border bottom, photo top, photo bottom) shrinks
+// as a whole until its left, centre and right stacks fit side by side. So nothing ever overlaps.
+let MEASURE = null;
+
+function measureContext() {
+    if (!MEASURE) {
+        MEASURE = createCanvas(8, 8).getContext("2d");
+    }
+    return MEASURE;
+}
+
+function textWidth(context, text, track) {
+    if (HAS_LS) {
+        context.letterSpacing = "0px";
+    }
+    return context.measureText(text).width + track * Math.max(0, [...text].length - 1);
+}
+
+// Measures lines of text set in a style; paint draws them with their top-left at (x, y)
+function textMetrics(style, lines, px) {
+    let context = measureContext();
+    let track = ((style.tracking || 0) / 100) * px,
+        lh = px * (style.lh || 1.3);
+    context.font = fontString(style, px);
+    let capH = context.measureText("H").actualBoundingBoxAscent || px * 0.72;
+    let widths = lines.map((line) => textWidth(context, line, track));
+    return {
+        lines,
+        px,
+        track,
+        lh,
+        capH,
+        widths,
+        w: Math.max(0, ...widths),
+        h: capH + (lines.length - 1) * lh + px * 0.24
+    };
+}
+
+function paintLines(context, style, metrics, x, y, width, align, color) {
+    context.font = fontString(style, metrics.px);
+    context.fillStyle = color;
+    context.textBaseline = "alphabetic";
+    let xa = align === "left" ? x : align === "right" ? x + width : x + width / 2;
+    metrics.lines.forEach((line, i) => drawLine(context, line, xa, y + metrics.capH + i * metrics.lh, align, metrics.track));
+}
+
+function textBlock(key, order, style, data, k) {
+    if (!style || !style.on || !style.tpl) {
+        return null;
+    }
+    let lines = buildLines(style.tpl, data);
+    if (!lines.length) {
+        return null;
+    }
+    if (style.upper) {
+        lines = lines.map((line) => line.toUpperCase());
+    }
+    let metrics = textMetrics(style, lines, style.size * k);
+    return {
+        key,
+        order,
+        zone: style.zone === "overlay" ? "overlay" : "margin",
+        vert: style.vert,
+        align: style.align,
+        shadow: style.shadow,
+        w: metrics.w,
+        h: metrics.h,
+        paint(context, x, y) {
+            context.globalAlpha = clamp(style.opacity / 100, 0, 1);
+            paintLines(context, style, metrics, x, y, this.w, this.align, style.color);
+        }
+    };
+}
+
+// Place
+
+function drawPinIcon(context, x, y, size, color, hollow) {
+    let r = size * 0.34,
+        cx = x + size / 2,
+        cy = y + r + size * 0.02,
+        tip = y + size;
+    let d = tip - cy,
+        theta = Math.acos(clamp(r / d, -1, 1));
+    context.save();
+    context.fillStyle = color;
+    context.strokeStyle = color;
+    context.beginPath();
+    context.moveTo(cx, tip);
+    context.arc(cx, cy, r, Math.PI / 2 + theta, Math.PI * 2 + Math.PI / 2 - theta);
+    context.closePath();
+    if (hollow) {
+        context.lineWidth = Math.max(1, size * 0.1);
+        context.lineJoin = "round";
+        context.stroke();
+        context.beginPath();
+        context.arc(cx, cy, r * 0.32, 0, Math.PI * 2);
+        context.fill();
+    }
+    else {
+        context.moveTo(cx + r * 0.4, cy);
+        context.arc(cx, cy, r * 0.4, 0, Math.PI * 2);
+        context.fill("evenodd");
+    }
     context.restore();
 }
+
+function placeBlock(settings, data, k) {
+    let p = settings.place;
+    if (!p || !p.on || !p.tpl) {
+        return null;
+    }
+    let lines = buildLines(p.tpl, data);
+    if (!lines.length) {
+        return null;
+    }
+    if (p.upper) {
+        lines = lines.map((line) => line.toUpperCase());
+    }
+    let metrics = textMetrics(p, lines, p.size * k);
+    let icon = p.icon && p.icon !== "none" ? (p.icon === "dot" ? metrics.capH * 0.62 : metrics.capH * 1.3) : 0;
+    let iconGap = icon ? metrics.px * 0.4 : 0;
+    return {
+        key: "place",
+        order: 10,
+        zone: p.zone === "overlay" ? "overlay" : "margin",
+        vert: p.vert,
+        align: p.align,
+        shadow: p.shadow,
+        w: icon + iconGap + metrics.w,
+        h: metrics.h,
+        paint(context, x, y) {
+            context.globalAlpha = clamp(p.opacity / 100, 0, 1);
+            if (p.icon === "dot") {
+                context.fillStyle = p.color;
+                context.beginPath();
+                context.arc(x + icon / 2, y + metrics.capH / 2, icon / 2, 0, Math.PI * 2);
+                context.fill();
+            }
+            else if (icon) {
+                drawPinIcon(context, x, y + metrics.capH / 2 - icon * 0.55, icon, p.color, p.icon === "pin-outline");
+            }
+            paintLines(context, p, metrics, x + icon + iconGap, y, metrics.w, this.align, p.color);
+        }
+    };
+}
+
+
+
+// Camera settings
+function cameraFields(c, data) {
+    let fields = [];
+    if (c.showFocal && data.focal) {
+        fields.push({ key: "focal", label: "Focal", value: data.focal, bare: data.focal });
+    }
+    if (c.showAperture && data.aperture) {
+        fields.push({ key: "aperture", label: "Aperture", value: data.aperture, bare: data.aperture });
+    }
+    if (c.showShutter && data.shutter) {
+        fields.push({ key: "shutter", label: "Shutter", value: data.shutter, bare: data.shutter });
+    }
+    if (c.showIso && data.iso) {
+        fields.push({ key: "iso", label: "ISO", value: data.iso, bare: data.iso.replace(/^ISO\s*/, "") });
+    }
+    return fields;
+}
+
+function contrastInk(color) {
+    return lumaOf(color) > 0.55 ? "#141414" : "#f6f4ef";
+}
+
+function drawCameraIcon(context, key, x, y, size, color) {
+    let r = size / 2,
+        cx = x + r,
+        cy = y + r,
+        lw = Math.max(1, size * 0.1);
+    context.save();
+    context.strokeStyle = color;
+    context.fillStyle = color;
+    context.lineWidth = lw;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    if (key === "focal") {
+        // a lens seen from the front
+        context.beginPath();
+        context.arc(cx, cy, r - lw / 2, 0, Math.PI * 2);
+        context.stroke();
+        context.beginPath();
+        context.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
+        context.stroke();
+    }
+    else if (key === "aperture") {
+        // six blades
+        context.beginPath();
+        context.arc(cx, cy, r - lw / 2, 0, Math.PI * 2);
+        context.stroke();
+        for (let i = 0; i < 6; i++) {
+            let a = (i / 6) * Math.PI * 2;
+            let ax = cx + Math.cos(a) * r * 0.42,
+                ay = cy + Math.sin(a) * r * 0.42;
+            let bx = cx + Math.cos(a + 1.25) * (r - lw / 2),
+                by = cy + Math.sin(a + 1.25) * (r - lw / 2);
+            context.beginPath();
+            context.moveTo(ax, ay);
+            context.lineTo(bx, by);
+            context.stroke();
+        }
+    }
+    else if (key === "shutter") {
+        // a stopwatch
+        context.beginPath();
+        context.arc(cx, cy + r * 0.08, r * 0.82, 0, Math.PI * 2);
+        context.stroke();
+        context.beginPath();
+        context.moveTo(cx, cy + r * 0.08);
+        context.lineTo(cx + r * 0.36, cy - r * 0.3);
+        context.moveTo(cx - r * 0.25, y + lw / 2);
+        context.lineTo(cx + r * 0.25, y + lw / 2);
+        context.stroke();
+    }
+    else {
+        // a sensor with its grain
+        traceRoundedRect(context, { x: x + lw / 2, y: y + size * 0.14, w: size - lw, h: size * 0.72 }, size * 0.12);
+        context.stroke();
+        for (let i = 0; i < 3; i++) {
+            context.beginPath();
+            context.arc(x + size * (0.3 + i * 0.2), cy, lw * 0.75, 0, Math.PI * 2);
+            context.fill();
+        }
+    }
+    context.restore();
+}
+
+function cameraBlock(settings, data, k) {
+    let c = settings.camera;
+    if (!c || !c.on) {
+        return null;
+    }
+    let fields = cameraFields(c, data);
+    let title = [c.showCamera ? data.camera : "", c.showLens ? data.lens : ""].filter(Boolean).join("  ·  ");
+    if (!fields.length && !title) {
+        return null;
+    }
+    let px = c.size * k;
+    let font = (weight, italic = false) => ({ font: c.font, weight, italic, tracking: 0, lh: 1.3 });
+    let ink = c.color,
+        accent = c.accent;
+    let built = buildCameraStyle(c.style, { fields, title, px, font, ink, accent, k });
+    return {
+        key: "camera",
+        order: 30,
+        zone: c.zone === "overlay" ? "overlay" : "margin",
+        vert: c.vert,
+        align: c.align,
+        shadow: c.shadow,
+        w: built.w,
+        h: built.h,
+        paint(context, x, y) {
+            context.globalAlpha = clamp(c.opacity / 100, 0, 1);
+            built.paint(context, x, y, this.align);
+        }
+    };
+}
+
+// Each style returns its size and a painter
+function buildCameraStyle(style, o) {
+    let { fields, title, px, font, ink, accent, k } = o;
+    let values = fields.map((field) => field.value);
+    switch (style) {
+        case "stacked": {
+            let head = title ? textMetrics(font(600), [title], px * 1.12) : null;
+            let body = values.length ? textMetrics(font(400), [values.join("   ")], px) : null;
+            let gap = head && body ? px * 0.45 : 0;
+            let w = Math.max(head ? head.w : 0, body ? body.w : 0);
+            return {
+                w,
+                h: (head ? head.h : 0) + gap + (body ? body.h : 0),
+                paint(context, x, y, align) {
+                    if (head) {
+                        paintLines(context, font(600), head, x, y, w, align, ink);
+                        y += head.h + gap;
+                    }
+                    if (body) {
+                        let alpha = context.globalAlpha;
+                        context.globalAlpha = alpha * 0.68;
+                        paintLines(context, font(400), body, x, y, w, align, ink);
+                        context.globalAlpha = alpha;
+                    }
+                }
+            };
+        }
+        case "chips": {
+            let entries = (title ? [{ text: title, solid: true }] : []).concat(values.map((text) => ({ text, solid: false })));
+            let measured = entries.map((entry) => ({ ...entry, m: textMetrics(font(entry.solid ? 600 : 500), [entry.text], px * 0.92) }));
+            let padX = px * 0.72,
+                height = px * 1.85,
+                gap = px * 0.4;
+            let widths = measured.map((entry) => entry.m.w + padX * 2);
+            let w = widths.reduce((a, b) => a + b, 0) + gap * (measured.length - 1);
+            return {
+                w,
+                h: height,
+                paint(context, x, y) {
+                    let cx = x;
+                    measured.forEach((entry, i) => {
+                        let rect = { x: cx, y, w: widths[i], h: height };
+                        traceRoundedRect(context, rect, height / 2);
+                        if (entry.solid) {
+                            context.fillStyle = accent;
+                            context.fill();
+                        }
+                        else {
+                            let lw = Math.max(1, px * 0.075);
+                            traceRoundedRect(context, inflateRect(rect, -lw / 2), (height - lw) / 2);
+                            context.strokeStyle = ink;
+                            context.lineWidth = lw;
+                            context.stroke();
+                        }
+                        let ty = y + (height - entry.m.capH) / 2;
+                        paintLines(context, font(entry.solid ? 600 : 500), { ...entry.m, h: entry.m.capH }, cx + padX, ty, entry.m.w, "left", entry.solid ? contrastInk(accent) : ink);
+                        cx += widths[i] + gap;
+                    });
+                }
+            };
+        }
+        case "icons": {
+            let head = title ? textMetrics(font(600), [title], px * 1.05) : null;
+            let measured = fields.map((field) => ({ field, m: textMetrics(font(500), [field.value], px) }));
+            let icon = px * 1.05,
+                inner = px * 0.4,
+                gap = px * 1.1;
+            let rowW = measured.reduce((a, entry) => a + icon + inner + entry.m.w, 0) + gap * Math.max(0, measured.length - 1);
+            let rowH = measured.length ? Math.max(icon, measured[0].m.h) : 0;
+            let headGap = head && measured.length ? px * 0.6 : 0;
+            let w = Math.max(rowW, head ? head.w : 0);
+            return {
+                w,
+                h: (head ? head.h : 0) + headGap + rowH,
+                paint(context, x, y, align) {
+                    if (head) {
+                        paintLines(context, font(600), head, x, y, w, align, ink);
+                        y += head.h + headGap;
+                    }
+                    let cx = align === "left" ? x : align === "right" ? x + w - rowW : x + (w - rowW) / 2;
+                    measured.forEach((entry) => {
+                        drawCameraIcon(context, entry.field.key, cx, y + (rowH - icon) / 2, icon, accent);
+                        cx += icon + inner;
+                        paintLines(context, font(500), entry.m, cx, y + (rowH - entry.m.capH) / 2 - px * 0.02, entry.m.w, "left", ink);
+                        cx += entry.m.w + gap;
+                    });
+                }
+            };
+        }
+        case "table": {
+            let columns = (title ? [{ label: "Camera", value: title }] : []).concat(fields.map((field) => ({ label: field.label, value: field.bare })));
+            let labelStyle = { ...font(600), tracking: 14 };
+            let measured = columns.map((column) => ({
+                label: textMetrics(labelStyle, [column.label.toUpperCase()], px * 0.6),
+                value: textMetrics(font(500), [column.value], px * 1.04)
+            }));
+            let gap = px * 1.5,
+                inner = px * 0.42;
+            let widths = measured.map((column) => Math.max(column.label.w, column.value.w));
+            let w = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, measured.length - 1);
+            let h = Math.max(...measured.map((column) => column.label.h + inner + column.value.h));
+            return {
+                w,
+                h,
+                paint(context, x, y) {
+                    let cx = x;
+                    let alpha = context.globalAlpha;
+                    measured.forEach((column, i) => {
+                        context.globalAlpha = alpha * 0.55;
+                        paintLines(context, labelStyle, column.label, cx, y, widths[i], "left", ink);
+                        context.globalAlpha = alpha;
+                        paintLines(context, font(500), column.value, cx, y + column.label.h + inner, widths[i], "left", ink);
+                        cx += widths[i] + gap;
+                    });
+                    if (measured.length > 1) {
+                        // hairlines between the columns
+                        context.globalAlpha = alpha * 0.25;
+                        context.fillStyle = ink;
+                        cx = x;
+                        for (let i = 0; i < measured.length - 1; i++) {
+                            cx += widths[i] + gap / 2;
+                            context.fillRect(cx - Math.max(1, k) / 2, y, Math.max(1, k), h);
+                            cx += gap / 2;
+                        }
+                        context.globalAlpha = alpha;
+                    }
+                }
+            };
+        }
+        case "card": {
+            let text = contrastInk(ink);
+            let head = title ? textMetrics(font(600), [title], px * 1.05) : null;
+            let labelStyle = { ...font(600), tracking: 12 };
+            let measured = fields.map((field) => ({
+                label: textMetrics(labelStyle, [field.label.toUpperCase()], px * 0.55),
+                value: textMetrics(font(500), [field.bare], px * 0.98)
+            }));
+            let pad = px * 0.95,
+                gap = px * 1.2,
+                inner = px * 0.3,
+                bar = Math.max(2, px * 0.2);
+            let widths = measured.map((column) => Math.max(column.label.w, column.value.w));
+            let rowW = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, measured.length - 1);
+            let rowH = measured.length ? Math.max(...measured.map((column) => column.label.h + inner + column.value.h)) : 0;
+            let headGap = head && measured.length ? px * 0.7 : 0;
+            let w = Math.max(rowW, head ? head.w : 0) + pad * 2 + bar;
+            let h = (head ? head.h : 0) + headGap + rowH + pad * 2;
+            return {
+                w,
+                h,
+                paint(context, x, y) {
+                    traceRoundedRect(context, { x, y, w, h }, px * 0.55);
+                    context.fillStyle = ink;
+                    context.fill();
+                    context.save();
+                    traceRoundedRect(context, { x, y, w, h }, px * 0.55);
+                    context.clip();
+                    context.fillStyle = accent;
+                    context.fillRect(x, y, bar, h);
+                    context.restore();
+                    let cx = x + bar + pad,
+                        cy = y + pad;
+                    if (head) {
+                        paintLines(context, font(600), head, cx, cy, head.w, "left", text);
+                        cy += head.h + headGap;
+                    }
+                    let alpha = context.globalAlpha;
+                    measured.forEach((column, i) => {
+                        context.globalAlpha = alpha * 0.6;
+                        paintLines(context, labelStyle, column.label, cx, cy, widths[i], "left", text);
+                        context.globalAlpha = alpha;
+                        paintLines(context, font(500), column.value, cx, cy + column.label.h + inner, widths[i], "left", text);
+                        cx += widths[i] + gap;
+                    });
+                }
+            };
+        }
+        case "film": {
+            let parts = [];
+            if (title) {
+                parts.push(title.toUpperCase());
+            }
+            parts.push(...fields.map((field) => field.value.toUpperCase().replace(/\s+/g, "")));
+            let style = { ...font(700), tracking: 10 };
+            let m = textMetrics(style, [parts.join("  ▸  ")], px * 0.95);
+            return {
+                w: m.w,
+                h: m.h,
+                paint(context, x, y, align) {
+                    paintLines(context, style, m, x, y, m.w, align, accent);
+                }
+            };
+        }
+        case "hud": {
+            let style = { ...font(500), tracking: 6 };
+            let head = title ? textMetrics(style, [title.toUpperCase()], px * 0.86) : null;
+            let body = values.length ? textMetrics(style, [values.join("    ")], px) : null;
+            let pad = px * 0.8,
+                arm = px * 0.85,
+                dot = px * 0.3,
+                gap = head && body ? px * 0.5 : 0;
+            let headW = head ? head.w + dot * 2 + px * 0.5 : 0;
+            let innerW = Math.max(headW, body ? body.w : 0);
+            let w = innerW + pad * 2,
+                h = (head ? head.h : 0) + gap + (body ? body.h : 0) + pad * 2;
+            return {
+                w,
+                h,
+                paint(context, x, y) {
+                    let lw = Math.max(1, px * 0.09);
+                    context.strokeStyle = ink;
+                    context.lineWidth = lw;
+                    context.lineCap = "square";
+                    let l = x + lw / 2,
+                        r = x + w - lw / 2,
+                        t = y + lw / 2,
+                        b = y + h - lw / 2;
+                    let corners = [
+                        [l, t + arm, l, t, l + arm, t],
+                        [r - arm, t, r, t, r, t + arm],
+                        [r, b - arm, r, b, r - arm, b],
+                        [l + arm, b, l, b, l, b - arm]
+                    ];
+                    for (let p of corners) {
+                        context.beginPath();
+                        context.moveTo(p[0], p[1]);
+                        context.lineTo(p[2], p[3]);
+                        context.lineTo(p[4], p[5]);
+                        context.stroke();
+                    }
+                    let cx = x + pad,
+                        cy = y + pad;
+                    if (head) {
+                        context.fillStyle = accent;
+                        context.beginPath();
+                        context.arc(cx + dot, cy + head.capH / 2, dot, 0, Math.PI * 2);
+                        context.fill();
+                        paintLines(context, style, head, cx + dot * 2 + px * 0.5, cy, head.w, "left", ink);
+                        cy += head.h + gap;
+                    }
+                    if (body) {
+                        paintLines(context, style, body, cx, cy, body.w, "left", ink);
+                    }
+                }
+            };
+        }
+        case "badge": {
+            let text = contrastInk(ink);
+            let head = title ? textMetrics(font(700), [title], px * 0.95) : null;
+            let body = values.length ? textMetrics(font(400), [values.join("  ·  ")], px * 0.95) : null;
+            let height = px * 2.1,
+                padX = px * 0.95,
+                dot = px * 0.26,
+                gap = head && body ? px * 0.7 : 0;
+            let w = padX * 2 + dot * 2 + px * 0.6 + (head ? head.w : 0) + gap + (body ? body.w : 0);
+            return {
+                w,
+                h: height,
+                paint(context, x, y) {
+                    traceRoundedRect(context, { x, y, w, h: height }, height / 2);
+                    context.fillStyle = ink;
+                    context.fill();
+                    let cx = x + padX;
+                    context.fillStyle = accent;
+                    context.beginPath();
+                    context.arc(cx + dot, y + height / 2, dot, 0, Math.PI * 2);
+                    context.fill();
+                    cx += dot * 2 + px * 0.6;
+                    let alpha = context.globalAlpha;
+                    if (head) {
+                        paintLines(context, font(700), head, cx, y + (height - head.capH) / 2, head.w, "left", text);
+                        cx += head.w + gap;
+                    }
+                    if (body) {
+                        context.globalAlpha = alpha * 0.75;
+                        paintLines(context, font(400), body, cx, y + (height - body.capH) / 2, body.w, "left", text);
+                        context.globalAlpha = alpha;
+                    }
+                }
+            };
+        }
+        default: {
+            let m = textMetrics(font(500), [[title].concat(values).filter(Boolean).join("  ·  ")], px);
+            return {
+                w: m.w,
+                h: m.h,
+                paint(context, x, y, align) {
+                    paintLines(context, font(500), m, x, y, m.w, align, ink);
+                }
+            };
+        }
+    }
+}
+
+
+
+// Copyright pill
+function pillBlock(settings, data, k) {
+    let p = settings.pill;
+    if (!p || !p.on || !p.tpl) {
+        return null;
+    }
+    let line = buildLines(p.tpl, data)[0];
+    if (!line) {
+        return null;
+    }
+    if (p.upper || p.style === "stamp") {
+        line = line.toUpperCase();
+    }
+    let px = p.size * k;
+    let style = { font: p.font, weight: p.weight, italic: false, tracking: p.tracking, lh: 1.2 };
+    let lw = Math.max(1, px * 0.09);
+    let fill = p.fill,
+        ink = p.ink;
+    let paint, w, h;
+    if (p.style === "minimal" || p.style === "rule") {
+        let m = textMetrics(style, [line], px);
+        let ruleGap = p.style === "rule" ? px * 0.55 : 0;
+        w = m.w;
+        h = m.capH + ruleGap + px * 0.1;
+        paint = (context, x, y) => {
+            if (p.style === "rule") {
+                context.fillStyle = fill;
+                context.fillRect(x, y, w, lw);
+            }
+            paintLines(context, style, m, x, y + ruleGap, w, "left", fill);
+        };
+    }
+    else if (p.style === "split") {
+        let match = line.match(/^(©|\(c\)|℗|®)\s*(.*)$/i) || [null, "©", line];
+        let left = textMetrics({ ...style, tracking: 0 }, [match[1]], px * 1.05),
+            right = textMetrics(style, [match[2] || ""], px);
+        let padY = px * 0.62,
+            padX = px * 0.85;
+        h = right.capH + padY * 2;
+        let leftW = left.w + padX * 1.4;
+        w = leftW + right.w + padX * 2;
+        paint = (context, x, y) => {
+            let rect = { x, y, w, h };
+            traceRoundedRect(context, inflateRect(rect, -lw / 2), (h - lw) / 2);
+            context.strokeStyle = fill;
+            context.lineWidth = lw;
+            context.stroke();
+            context.save();
+            traceRoundedRect(context, rect, h / 2);
+            context.clip();
+            context.fillStyle = fill;
+            context.fillRect(x, y, leftW, h);
+            context.restore();
+            paintLines(context, { ...style, tracking: 0 }, left, x + (leftW - left.w) / 2, y + (h - left.capH) / 2, left.w, "left", ink);
+            paintLines(context, style, right, x + leftW + padX * 0.8, y + (h - right.capH) / 2, right.w, "left", fill);
+        };
+    }
+    else {
+        let m = textMetrics(style, [line], px);
+        let padY = p.style === "stamp" ? px * 0.85 : px * 0.62,
+            padX = p.style === "stamp" ? px * 1.2 : p.style === "tag" ? px * 0.9 : px * 1.0;
+        let notch = p.style === "tag" ? px * 1.1 : 0;
+        h = m.capH + padY * 2;
+        w = m.w + padX * 2 + notch;
+        let radius = p.style === "stamp" ? px * 0.12 : p.style === "tag" ? px * 0.25 : h / 2;
+        paint = (context, x, y) => {
+            let rect = { x, y, w, h };
+            let text = fill;
+            if (p.style === "solid") {
+                traceRoundedRect(context, rect, radius);
+                context.fillStyle = fill;
+                context.fill();
+                text = ink;
+            }
+            else if (p.style === "soft") {
+                traceRoundedRect(context, rect, radius);
+                context.fillStyle = hexAlpha(fill, 0.14);
+                context.fill();
+            }
+            else if (p.style === "glass") {
+                frostBehind(context, rect, radius, 0.55, k);
+                text = ink;
+            }
+            else if (p.style === "outline") {
+                traceRoundedRect(context, inflateRect(rect, -lw / 2), radius - lw / 2);
+                context.strokeStyle = fill;
+                context.lineWidth = lw;
+                context.stroke();
+            }
+            else if (p.style === "stamp") {
+                context.strokeStyle = fill;
+                context.lineWidth = lw * 1.4;
+                traceRoundedRect(context, inflateRect(rect, -lw * 0.7), radius);
+                context.stroke();
+                context.lineWidth = lw * 0.8;
+                traceRoundedRect(context, inflateRect(rect, -px * 0.32), radius * 0.6);
+                context.stroke();
+            }
+            else if (p.style === "tag") {
+                // a luggage tag: pointed end on the left with a punched hole
+                let r = radius;
+                context.beginPath();
+                context.moveTo(x, y + h / 2);
+                context.lineTo(x + notch, y);
+                context.lineTo(x + w - r, y);
+                context.arcTo(x + w, y, x + w, y + r, r);
+                context.lineTo(x + w, y + h - r);
+                context.arcTo(x + w, y + h, x + w - r, y + h, r);
+                context.lineTo(x + notch, y + h);
+                context.closePath();
+                context.moveTo(x + notch * 0.62 + px * 0.16, y + h / 2);
+                context.arc(x + notch * 0.62, y + h / 2, px * 0.16, 0, Math.PI * 2);
+                context.fillStyle = fill;
+                context.fill("evenodd");
+                text = ink;
+            }
+            paintLines(context, style, m, x + notch + padX, y + padY, m.w, "left", text);
+        };
+    }
+    return {
+        key: "pill",
+        order: 60,
+        zone: p.zone === "overlay" ? "overlay" : "margin",
+        vert: p.vert,
+        align: p.align,
+        w,
+        h,
+        paint(context, x, y) {
+            context.globalAlpha = clamp(p.opacity / 100, 0, 1);
+            paint(context, x, y);
+        }
+    };
+}
+
+
+
+// Palette strip
+function paletteBlock(settings, item, k) {
+    let p = settings.palette;
+    let colors = item && item.palette;
+    if (!p || !p.on || !colors || !colors.length) {
+        return null;
+    }
+    let shown = colors.slice(0, p.count),
+        size = p.size * k,
+        gap = p.gap * k;
+    let hexSize = Math.max(8 * k, size * 0.2);
+    return {
+        key: "palette",
+        order: 50,
+        zone: p.zone === "overlay" ? "overlay" : "margin",
+        vert: p.vert,
+        align: p.align,
+        w: shown.length * size + (shown.length - 1) * gap,
+        h: size + (p.hex ? hexSize * 1.5 : 0),
+        paint(context, x, y) {
+            shown.forEach((color, i) => {
+                let cx = x + i * (size + gap);
+                context.fillStyle = rgbStr(color);
+                if (p.shape === "circle") {
+                    context.beginPath();
+                    context.arc(cx + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+                    context.fill();
+                }
+                else {
+                    context.fillRect(cx, y, size, size);
+                }
+                if (p.hex) {
+                    let luma = color[0] * 0.3 + color[1] * 0.59 + color[2] * 0.11;
+                    context.font = `500 ${hexSize}px "JetBrains Mono", ui-monospace, monospace`;
+                    context.textAlign = "center";
+                    context.textBaseline = "top";
+                    context.fillStyle = luma > 140 ? "rgba(0,0,0,0.6)" : "rgba(255,255,255,0.75)";
+                    context.fillText(rgbHex(color).toUpperCase(), cx + size / 2, y + size + hexSize * 0.4);
+                }
+            });
+        }
+    };
+}
+
+
+
+// Museum label
+function museumLabelSize(f, data, k) {
+    let title = buildLines(f.labelTitle || "", data),
+        body = buildLines(f.labelBody || "", data);
+    if (!title.length && !body.length) {
+        return null;
+    }
+    let pad = 18 * k,
+        titleSize = 21 * k,
+        bodySize = 16 * k;
+    return {
+        title,
+        body,
+        pad,
+        titleSize,
+        bodySize,
+        w: f.labelWidth * k,
+        h: pad * 2 + title.length * titleSize * 1.3 + (title.length && body.length ? 8 * k : 0) + body.length * bodySize * 1.45
+    };
+}
+
+function paintMuseumLabel(context, f, label, x, y, k) {
+    context.save();
+    context.shadowColor = "rgba(0,0,0,0.12)";
+    context.shadowBlur = 8 * k * deviceScale(context);
+    context.shadowOffsetY = 2 * k * deviceScale(context);
+    context.fillStyle = f.labelColor;
+    context.fillRect(x, y, label.w, label.h);
+    context.restore();
+    context.save();
+    context.fillStyle = f.labelInk;
+    context.textBaseline = "top";
+    context.textAlign = "left";
+    let cursor = y + label.pad;
+    context.font = `600 ${label.titleSize}px "Inter", system-ui, sans-serif`;
+    for (let line of label.title) {
+        context.fillText(line, x + label.pad, cursor, label.w - label.pad * 2);
+        cursor += label.titleSize * 1.3;
+    }
+    if (label.title.length && label.body.length) {
+        cursor += 8 * k;
+    }
+    context.globalAlpha = 0.72;
+    context.font = `400 ${label.bodySize}px "Inter", system-ui, sans-serif`;
+    for (let line of label.body) {
+        context.fillText(line, x + label.pad, cursor, label.w - label.pad * 2);
+        cursor += label.bodySize * 1.45;
+    }
+    context.restore();
+}
+
+// Beside the photo when there is room on the right; otherwise it joins the bottom band as a block
+function museumLabelBlock(context, settings, geometry, data) {
+    let f = settings.frame;
+    if (!f || f.type !== "label") {
+        return null;
+    }
+    let k = geometry.k,
+        label = museumLabelSize(f, data, k);
+    if (!label) {
+        return null;
+    }
+    let photo = geometry.photoBox;
+    if (f.labelSide === "right") {
+        let x = photo.x + photo.w + 34 * k;
+        if (x + label.w <= geometry.W - 8 * k) {
+            paintMuseumLabel(context, f, label, x, photo.y + photo.h - label.h, k);
+            return null;
+        }
+    }
+    return {
+        key: "label",
+        order: 5,
+        zone: "margin",
+        vert: "bottom",
+        align: f.labelSide === "below-left" ? "left" : "right",
+        w: label.w,
+        h: label.h,
+        paint(context, x, y) {
+            paintMuseumLabel(context, f, label, x, y, k);
+        }
+    };
+}
+
+
+
+// Logo as a block
+function logoBlock(settings, item, k) {
+    let w = settings.watermark;
+    if (!w || !w.on || w.place === "free") {
+        return null;
+    }
+    let unit = logoLayout(w, lockupText(settings), 100);
+    let size = logoSize(w, unit.w / unit.h, k);
+    return {
+        key: "logo",
+        order: 70,
+        logo: true,
+        zone: w.area === "overlay" ? "overlay" : "margin",
+        vert: w.vert === "top" ? "top" : "bottom",
+        align: w.align,
+        w: size.w,
+        h: size.h,
+        paint(context, x, y) {
+            drawLogo(context, settings, { x, y, w: size.w, h: size.h }, item, k);
+        }
+    };
+}
+
+
+
+// Layout engine
+function arrangeOf(settings) {
+    return { ...ARRANGE_DEF, ...(settings.arrange || {}) };
+}
+
+// The four bands blocks can sit in, in canvas pixels
+function overlayBands(settings, geometry) {
+    let a = arrangeOf(settings),
+        k = geometry.k;
+    let outer = geometry.outerBox,
+        photo = geometry.photoBox;
+    let inset = a.inset * k,
+        gap = a.gap * k;
+    let x0 = a.alignTo === "post" ? geometry.area.x : outer.x,
+        x1 = a.alignTo === "post" ? geometry.area.x + geometry.area.w : outer.x + outer.w;
+    if (geometry.n > 1) {
+        // split posts: everything sits on the last slide
+        x0 = Math.max(x0, geometry.w * (geometry.n - 1));
+        x1 = Math.min(x1, geometry.W);
+        if (x1 - x0 < geometry.w * 0.4) {
+            x0 = geometry.w * (geometry.n - 1) + geometry.area.x;
+            x1 = geometry.W - geometry.area.x;
+        }
+    }
+    x0 = Math.max(x0, 6 * k);
+    x1 = Math.min(x1, geometry.W - 6 * k);
+    let photoInset = inset;
+    if (settings.frame && settings.frame.type === "viewfinder") {
+        // clear the brackets and readout
+        photoInset += Math.min(photo.w, photo.h) * 0.12;
+    }
+    let p = inflateRect(photo, -photoInset);
+    let px0 = Math.max(p.x, x0 - 1e6),
+        px1 = p.x + p.w;
+    let middle = p.y + p.h / 2;
+    let topSpace = Math.max(0, outer.y),
+        bottomSpace = Math.max(0, geometry.H - outer.y - outer.h);
+    let topEdge = Math.min(inset, topSpace * 0.22),
+        bottomEdge = Math.min(inset, bottomSpace * 0.22);
+    return {
+        "margin-top": { x0, x1, y0: outer.y - topSpace + topEdge, y1: outer.y - topEdge, photoSide: "end", place: a.place },
+        "margin-bottom": { x0, x1, y0: outer.y + outer.h + bottomEdge, y1: geometry.H - bottomEdge, photoSide: "start", place: a.place },
+        "overlay-top": { x0: px0, x1: px1, y0: p.y, y1: middle - gap / 2, photoSide: "start", place: "hug" },
+        "overlay-bottom": { x0: px0, x1: px1, y0: middle + gap / 2, y1: p.y + p.h, photoSide: "end", place: "hug" }
+    };
+}
+
+// Lays the blocks of one slot out in local space, returns its size and where each block goes
+function stackSlot(blocks, align, a, k) {
+    let gap = a.gap * k;
+    let logo = blocks.find((block) => block.logo);
+    let rest = blocks.filter((block) => block !== logo);
+    let placed = [];
+    let w = 0,
+        h = 0;
+    if (a.stack === "row") {
+        let all = blocks.slice();
+        h = Math.max(...all.map((block) => block.h));
+        all.forEach((block) => {
+            if (w) {
+                w += gap * 1.4;
+            }
+            placed.push({ block, x: w, y: (h - block.h) / 2 });
+            w += block.w;
+        });
+        return { w, h, placed };
+    }
+    // a column, with the logo beside it when it shares the slot
+    let columnW = Math.max(0, ...rest.map((block) => block.w));
+    let column = [];
+    let columnH = 0;
+    rest.forEach((block) => {
+        if (columnH) {
+            columnH += gap;
+        }
+        let x = align === "left" ? 0 : align === "right" ? columnW - block.w : (columnW - block.w) / 2;
+        column.push({ block, x, y: columnH });
+        columnH += block.h;
+    });
+    if (!logo) {
+        return { w: columnW, h: columnH, placed: column };
+    }
+    if (!rest.length) {
+        return { w: logo.w, h: logo.h, placed: [{ block: logo, x: 0, y: 0 }] };
+    }
+    let besideGap = gap * 1.6;
+    h = Math.max(columnH, logo.h);
+    w = columnW + besideGap + logo.w;
+    let logoLeft = align !== "right";
+    let columnX = logoLeft ? logo.w + besideGap : 0,
+        logoX = logoLeft ? 0 : columnW + besideGap;
+    column.forEach((entry) => {
+        placed.push({ block: entry.block, x: entry.x + columnX, y: entry.y + (h - columnH) / 2 });
+    });
+    placed.push({ block: logo, x: logoX, y: (h - logo.h) / 2 });
+    return { w, h, placed };
+}
+
+function slotsFor(blocks, a, k) {
+    let slots = {};
+    for (let side of ["left", "center", "right"]) {
+        let inSlot = blocks.filter((block) => (block.align || "left") === side).sort((p, q) => p.order - q.order);
+        if (inSlot.length) {
+            slots[side] = stackSlot(inSlot, side, a, k);
+        }
+    }
+    return slots;
+}
+
+// The one scale that lets a band's left, centre and right stacks fit side by side
+function bandScale(slots, width, height, between) {
+    let L = slots.left,
+        C = slots.center,
+        R = slots.right;
+    let s = 1;
+    if (C) {
+        let side = Math.max(L ? L.w : 0, R ? R.w : 0);
+        s = Math.min(s, width / (C.w + (side ? 2 * (side + between) : 0)));
+    }
+    else if (L && R) {
+        s = Math.min(s, width / (L.w + R.w + between));
+    }
+    else {
+        s = Math.min(s, width / (L || R).w);
+    }
+    let tallest = Math.max(L ? L.h : 0, C ? C.h : 0, R ? R.h : 0);
+    return clamp(Math.min(s, height / tallest), 0.05, 1);
+}
+
+function arrangeBand(context, band, blocks, a, k) {
+    let width = Math.max(1, band.x1 - band.x0),
+        height = Math.max(1, band.y1 - band.y0);
+    let between = Math.max(a.gap * k * 1.8, 18 * k);
+    let slots = slotsFor(blocks, a, k);
+    if (!slots.left && !slots.center && !slots.right) {
+        return;
+    }
+    let s = bandScale(slots, width, height, between);
+    if (s < 0.9) {
+        // a crowded band: try the blocks the other way round and keep whichever stays bigger
+        let other = { ...a, stack: a.stack === "row" ? "column" : "row" };
+        let otherSlots = slotsFor(blocks, other, k);
+        let otherScale = bandScale(otherSlots, width, height, between);
+        if (otherScale > s * 1.15) {
+            slots = otherSlots;
+            s = otherScale;
+        }
+    }
+    let L = slots.left,
+        C = slots.center,
+        R = slots.right;
+    for (let side of ["left", "center", "right"]) {
+        let slot = slots[side];
+        if (!slot) {
+            continue;
+        }
+        let w = slot.w * s,
+            h = slot.h * s;
+        let x = side === "left" ? band.x0 : side === "right" ? band.x1 - w : (band.x0 + band.x1) / 2 - w / 2;
+        let y;
+        if (band.place === "center") {
+            y = band.y0 + (height - h) / 2;
+        }
+        else {
+            let nearPhoto = band.place === "hug";
+            let atStart = nearPhoto === (band.photoSide === "start");
+            y = atStart ? band.y0 : band.y1 - h;
+        }
+        for (let entry of slot.placed) {
+            context.save();
+            context.translate(x + entry.x * s, y + entry.y * s);
+            context.scale(s, s);
+            if (entry.block.shadow && entry.block.zone === "overlay") {
+                let dev = deviceScale(context);
+                context.shadowColor = "rgba(0,0,0,.55)";
+                context.shadowBlur = 16 * k * dev;
+                context.shadowOffsetY = 1 * k * dev;
+            }
+            entry.block.paint(context, 0, 0);
+            context.restore();
+        }
+    }
+}
+
+function drawOverlays(context, settings, geometry, data, item) {
+    let k = geometry.k;
+    let a = arrangeOf(settings);
+    let blocks = [
+        museumLabelBlock(context, settings, geometry, data),
+        placeBlock(settings, data, k),
+        textBlock("cap", 20, settings.cap, data, k),
+        cameraBlock(settings, data, k),
+        textBlock("sig", 40, settings.sig, data, k),
+        paletteBlock(settings, item, k),
+        pillBlock(settings, data, k),
+        logoBlock(settings, item, k)
+    ].filter((block) => block && block.w > 0 && block.h > 0);
+    let bands = overlayBands(settings, geometry);
+    for (let [name, band] of Object.entries(bands)) {
+        let [zone, vert] = name.split("-");
+        let inBand = blocks.filter((block) => block.zone === zone && (block.vert === "top" ? "top" : "bottom") === vert);
+        if (inBand.length) {
+            arrangeBand(context, band, inBand, a, k);
+        }
+    }
+    if (settings.watermark && settings.watermark.on && settings.watermark.place === "free") {
+        drawFreeLogo(context, settings, geometry, item);
+    }
+}
+
+
 
 // Everything behind the photo
 function drawFrameBehind(context, frameSettings, geometry, data, seed) {
@@ -3678,36 +4845,73 @@ function drawFrameOver(context, frameSettings, geometry, data, seed) {
             drawStampOver(context, f, geometry, data);
             break;
         }
-        case "label": {
-            drawMuseumLabel(context, f, geometry, data);
-            break;
-        }
     }
 }
 
 
 
+// The bounding box of a rectangle once a matrix has moved it
+function transformedBox(matrix, rect) {
+    let points = [
+        [rect.x, rect.y],
+        [rect.x + rect.w, rect.y],
+        [rect.x, rect.y + rect.h],
+        [rect.x + rect.w, rect.y + rect.h]
+    ].map(([x, y]) => matrix.transformPoint(new DOMPoint(x, y)));
+    let xs = points.map((point) => point.x),
+        ys = points.map((point) => point.y);
+    let x = Math.min(...xs),
+        y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+// How the framed photo is turned: quarter turns plus a free angle, scaled to stay on the canvas
+function frameMatrix(frameSettings, geometry) {
+    let turn = ((Number(frameSettings.turn) || 0) % 360 + 360) % 360;
+    let tilt = Number(frameSettings.tilt) || 0;
+    let matrix = new DOMMatrix();
+    if (!turn && !tilt) {
+        return matrix;
+    }
+    let outer = geometry.outer,
+        area = geometry.area;
+    let cx = outer.x + outer.w / 2,
+        cy = outer.y + outer.h / 2;
+    let spin = new DOMMatrix().rotate(turn + tilt);
+    let scale = 1;
+    if (frameSettings.fitTurn !== false) {
+        let box = transformedBox(spin, { x: -outer.w / 2, y: -outer.h / 2, w: outer.w, h: outer.h });
+        scale = Math.min(area.w / box.w, area.h / box.h);
+        // a quarter turn may grow the frame back to the area; a free angle only ever shrinks it
+        scale = turn % 180 ? scale : Math.min(1, scale);
+    }
+    return matrix.translate(cx, cy).scale(scale).rotate(turn + tilt).translate(-cx, -cy);
+}
+
 function frame(item, idx, total, settings, src, slideWidth, n) {
+    let frameSettings = settings.frame || FRAME_DEF;
+    let turn = ((Number(frameSettings.turn) || 0) % 360 + 360) % 360;
+    let background = src;
+    if (turn && !frameSettings.turnPhoto) {
+        // turn the photo back so it stays upright while the frame turns around it
+        src = rotated(src, (360 - turn) % 360);
+    }
     let geometry = layout(src.width, src.height, settings, item, slideWidth, n);
     let c = createCanvas(geometry.W, geometry.H),
         context = c.getContext("2d");
     context.imageSmoothingQuality = "high";
-    drawBg(context, settings, geometry, src, item);
-    let frameSettings = settings.frame || FRAME_DEF;
+    drawBg(context, settings, geometry, background, item);
     let data = itemData(item, idx, settings, total);
     let seed = hashString(String(item.id || item.name || "matte"));
     let visible = geometry.vis,
         outer = geometry.outer;
     geometry.imageRadius = imageRadiusFor(settings, geometry);
+    geometry.matrix = frameMatrix(frameSettings, geometry);
+    geometry.photoBox = transformedBox(geometry.matrix, visible);
+    geometry.outerBox = transformedBox(geometry.matrix, outer);
     if (visible.w > 0 && visible.h > 0) {
         context.save();
-        if (frameSettings.tilt && frameSettings.type !== "none" && frameSettings.type !== "viewfinder") {
-            let cx = outer.x + outer.w / 2,
-                cy = outer.y + outer.h / 2;
-            context.translate(cx, cy);
-            context.rotate((frameSettings.tilt * Math.PI) / 180);
-            context.translate(-cx, -cy);
-        }
+        context.setTransform(geometry.matrix);
         if (settings.shadow > 0) {
             let a = settings.shadow / 100;
             context.save();
@@ -3759,10 +4963,7 @@ function frame(item, idx, total, settings, src, slideWidth, n) {
     if (settings.grain > 0) {
         grain(context, geometry, settings.grain);
     }
-    drawText(context, settings.cap, data, geometry);
-    drawText(context, settings.sig, data, geometry);
-    drawPaletteStrip(context, settings.palette, geometry, item.palette);
-    drawWatermark(context, settings, geometry, item);
+    drawOverlays(context, settings, geometry, data, item);
     return {
         canvas: c,
         geometry
@@ -3889,12 +5090,51 @@ function groupCells(post, W, H, gap) {
         }
         return cells;
     }
+    let template = COLLAGE_CELLS[post.item.layout];
+    if (template) {
+        // fractions of a tall box; a wide box reads them across instead of down
+        let wide = W > H;
+        return post.members.map((member, i) => {
+            let cell = template[i] || template[template.length - 1];
+            let [fx, fy, fw, fh] = wide ? [cell[1], cell[0], cell[3], cell[2]] : cell;
+            let x0 = fx * W + (fx > 0.001 ? gap / 2 : 0),
+                y0 = fy * H + (fy > 0.001 ? gap / 2 : 0),
+                x1 = (fx + fw) * W - (fx + fw < 0.999 ? gap / 2 : 0),
+                y1 = (fy + fh) * H - (fy + fh < 0.999 ? gap / 2 : 0);
+            return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+        });
+    }
+    if (post.item.layout === "scatter") {
+        // loose prints dropped on the table: two by two, each a little turned and nudged
+        let cols = 2,
+            rows = Math.ceil(count / cols);
+        let cellW = W / cols,
+            cellH = H / rows;
+        let side = Math.min(cellW, cellH) * 0.86;
+        return post.members.map((member, i) => {
+            let [w, h] = rotDims(member);
+            let ar = clamp(w / h, 0.66, 1.5);
+            let cw = ar >= 1 ? side * 1.1 : side * 1.1 * ar,
+                ch = ar >= 1 ? (side * 1.1) / ar : side * 1.1;
+            cw = Math.min(cw, cellW * 0.96);
+            ch = Math.min(ch, cellH * 0.96);
+            let col = i % cols,
+                row = Math.floor(i / cols);
+            return {
+                x: col * cellW + (cellW - cw) / 2,
+                y: row * cellH + (cellH - ch) / 2,
+                w: cw,
+                h: ch,
+                scatter: true
+            };
+        });
+    }
     let ratios = post.members.map((member) => {
         let [w, h] = rotDims(member);
         return w / h;
     });
     let average = ratios.reduce((a, b) => a + b, 0) / ratios.length;
-    let options = count === 4 ? [[2, 2], [4, 1], [1, 4]] : [[count, 1], [1, count]];
+    let options = count === 4 ? [[2, 2], [4, 1], [1, 4]] : count >= 5 ? [[2, Math.ceil(count / 2)], [3, Math.ceil(count / 3)]] : [[count, 1], [1, count]];
     let best = null;
     for (let [cols, rows] of options) {
         let cellW = (W - gap * (cols - 1)) / cols,
@@ -3923,12 +5163,17 @@ function buildGroupCanvas(post, settings, sources, W, H, k) {
         context = canvas.getContext("2d");
     context.imageSmoothingQuality = "high";
     let contact = post.item.layout === "contact";
+    let scatter = post.item.layout === "scatter";
+    let style = { ...COLLAGE_DEF, ...(settings.collage || {}) };
     let gap = (contact ? 18 : settings.groupGap) * k;
     let cells = groupCells(post, W, H, gap);
     if (contact) {
         context.fillStyle = "#111";
         context.fillRect(0, 0, W, H);
     }
+    let random = seededRandom(hashString(post.members.map((member) => member.id || member.name || "").join("|")));
+    let radius = contact ? 0 : style.radius * k,
+        border = contact ? 0 : scatter ? Math.max(style.border, 10) * k : style.border * k;
     canvas._cells = [];
     post.members.forEach((member, i) => {
         let cell = cells[i],
@@ -3936,19 +5181,43 @@ function buildGroupCanvas(post, settings, sources, W, H, k) {
         if (!cell || !src) {
             return;
         }
-        let base = Math.max(cell.w / src.width, cell.h / src.height),
+        // the photo sits inside the cell's border
+        let inner = inflateRect(cell, -border);
+        let base = Math.max(inner.w / src.width, inner.h / src.height),
             sc = base * member.zoom;
         let dw = src.width * sc,
             dh = src.height * sc;
-        let dx = cell.x + (cell.w - dw) * member.fx,
-            dy = cell.y + (cell.h - dh) * member.fy;
+        let dx = inner.x + (inner.w - dw) * member.fx,
+            dy = inner.y + (inner.h - dh) * member.fy;
         context.save();
-        context.beginPath();
-        context.rect(cell.x, cell.y, cell.w, cell.h);
+        if (scatter) {
+            let angle = (random() - 0.5) * 2 * style.scatter;
+            let cx = cell.x + cell.w / 2 + (random() - 0.5) * cell.w * 0.1,
+                cy = cell.y + cell.h / 2 + (random() - 0.5) * cell.h * 0.1;
+            context.translate(cx, cy);
+            context.rotate((angle * Math.PI) / 180);
+            context.translate(-(cell.x + cell.w / 2), -(cell.y + cell.h / 2));
+            context.save();
+            context.shadowColor = "rgba(0,0,0,0.28)";
+            context.shadowBlur = 22 * k;
+            context.shadowOffsetY = 6 * k;
+            context.fillStyle = style.borderColor;
+            traceRoundedRect(context, cell, radius);
+            context.fill();
+            context.restore();
+        }
+        else if (border > 0) {
+            context.fillStyle = style.borderColor;
+            traceRoundedRect(context, cell, radius);
+            context.fill();
+        }
+        context.save();
+        traceRoundedRect(context, inner, Math.max(0, radius - border));
         context.clip();
         context.drawImage(src, dx, dy, dw, dh);
         context.restore();
-        canvas._cells.push({ ...cell, dw, dh, member });
+        context.restore();
+        canvas._cells.push({ ...inner, dw, dh, member });
         if (contact) {
             let size = cell.h * 0.075;
             context.save();
@@ -4001,6 +5270,15 @@ function composePost(post, posts, settings, src, slideWidth) {
     return res;
 }
 
+// A drag on the canvas, turned back into the photo's own directions
+function frameDelta(geometry, dx, dy) {
+    if (!geometry.matrix || geometry.matrix.isIdentity) {
+        return { x: dx, y: dy };
+    }
+    let m = geometry.matrix.inverse();
+    return { x: m.a * dx + m.c * dy, y: m.b * dx + m.d * dy };
+}
+
 // Which member of a group sits under a point on a preview canvas
 function memberAt(canvas, clientX, clientY) {
     if (!canvas || !canvas._cells || !canvas._geometry) {
@@ -4009,8 +5287,13 @@ function memberAt(canvas, clientX, clientY) {
     let rect = canvas.getBoundingClientRect(),
         ratio = canvas.width / rect.width,
         geometry = canvas._geometry;
-    let x = ((clientX - rect.left) * ratio - geometry.dx) / geometry.sc,
-        y = ((clientY - rect.top) * ratio - geometry.dy) / geometry.sc;
+    let point = new DOMPoint((clientX - rect.left) * ratio, (clientY - rect.top) * ratio);
+    if (geometry.matrix) {
+        // undo the frame's turn to find the point on the unturned photo
+        point = geometry.matrix.inverse().transformPoint(point);
+    }
+    let x = (point.x - geometry.dx) / geometry.sc,
+        y = (point.y - geometry.dy) / geometry.sc;
     return canvas._cells.find((cell) => x >= cell.x && x <= cell.x + cell.w && y >= cell.y && y <= cell.y + cell.h) || null;
 }
 
@@ -4044,6 +5327,17 @@ async function ensureFonts(settings) {
     }
     if (f.type === "label") {
         styles.push({ on: true, font: "Inter", weight: 600, italic: false });
+    }
+    if (settings.place && settings.place.on) {
+        styles.push(settings.place);
+    }
+    if (settings.camera && settings.camera.on) {
+        for (let weight of [400, 500, 600, 700]) {
+            styles.push({ on: true, font: settings.camera.font, weight, italic: false });
+        }
+    }
+    if (settings.pill && settings.pill.on) {
+        styles.push({ on: true, font: settings.pill.font, weight: settings.pill.weight, italic: false });
     }
     let logo = settings.watermark;
     if (logo && logo.on && (logo.version === "lockup" || logo.version === "stacked")) {
@@ -4636,10 +5930,45 @@ function NOTE(text, context = {}) {
     };
 }
 
+// Where a block sits: in the border or on the photo, top or bottom, left, centre or right
+function slotControls(zoneKey, vertKey, alignKey, show) {
+    return [
+        SEG(
+            zoneKey,
+            "Where",
+            [
+                ["margin", "In the border"],
+                ["overlay", "On the photo"]
+            ],
+            { show }
+        ),
+        SEG(
+            vertKey,
+            "Edge",
+            [
+                ["top", "Top"],
+                ["bottom", "Bottom"]
+            ],
+            { show }
+        ),
+        SEG(
+            alignKey,
+            "Side",
+            [
+                ["left", "Left"],
+                ["center", "Centre"],
+                ["right", "Right"]
+            ],
+            { show }
+        )
+    ];
+}
+
+let SLOT_NOTE = "Everything that shares an edge and side stacks neatly, and a crowded edge shrinks as a whole so nothing ever overlaps. Spacing for all of them is under Layout.";
+
 function textSection(p, title, id) {
     let on = (settings) => !!getPath(settings, p + ".on");
     let ov = (settings) => on(settings) && getPath(settings, p + ".zone") === "overlay";
-    let mg = (settings) => on(settings) && getPath(settings, p + ".zone") === "margin";
     return {
         title,
         id,
@@ -4649,55 +5978,7 @@ function textSection(p, title, id) {
                 show: on,
                 tokens: true
             }),
-            SEG(
-                p + ".zone",
-                "Where",
-                [
-                    ["margin", "In the border"],
-                    ["overlay", "On the photo"]
-                ],
-                {
-                    show: on
-                }
-            ),
-            SEG(
-                p + ".vert",
-                "Edge",
-                [
-                    ["top", "Top"],
-                    ["bottom", "Bottom"]
-                ],
-                {
-                    show: on
-                }
-            ),
-            SEG(
-                p + ".align",
-                "Align",
-                [
-                    ["left", "Left"],
-                    ["center", "Center"],
-                    ["right", "Right"]
-                ],
-                {
-                    show: on
-                }
-            ),
-            SEG(
-                p + ".place",
-                "Position in border",
-                [
-                    ["hug", "Near photo"],
-                    ["center", "Middle"],
-                    ["edge", "Near edge"]
-                ],
-                {
-                    show: mg
-                }
-            ),
-            RNG(p + ".gap", "Spacing", 0, 160, 1, "px", {
-                show: (settings) => ov(settings) || (mg(settings) && getPath(settings, p + ".place") !== "center")
-            }),
+            ...slotControls(p + ".zone", p + ".vert", p + ".align", on),
             SEL(
                 p + ".font",
                 "Font",
@@ -4968,9 +6249,136 @@ let SCHEMA = [
             RNG("frame.labelWidth", "Label width", 160, 520, 1, "px", { show: frameIs("label") }),
             COL("frame.labelColor", "Card colour", { show: frameIs("label") }),
             COL("frame.labelInk", "Text colour", { show: frameIs("label") }),
-            RNG("frame.tilt", "Tilt", -10, 10, 0.5, "°", {
-                show: frameIs("card", "keyline", "gallery", "film", "carrier", "instant", "slide", "deckle", "scrapbook", "toy", "stamp")
+            SEG("frame.turn", "Turn the frame", [
+                [0, "0°"],
+                [90, "90°"],
+                [180, "180°"],
+                [270, "270°"]
+            ]),
+            RNG("frame.tilt", "Rotate", -180, 180, 0.5, "°"),
+            TOG("frame.turnPhoto", "Turn the photo with it", {
+                show: (settings) => Number(settings.frame.turn) !== 0
+            }),
+            TOG("frame.fitTurn", "Keep it inside the post", {
+                show: (settings) => Number(settings.frame.turn) !== 0 || Number(settings.frame.tilt) !== 0
+            }),
+            NOTE("Turning swings the whole frame round (an instant's thick edge goes to the side) while the photo stays upright, unless you turn it too. Rotate adds any angle on top; double-click the slider to type one.", {
+                show: (settings) => Number(settings.frame.turn) !== 0 || Number(settings.frame.tilt) !== 0
             })
+        ]
+    },
+    {
+        title: "Layout",
+        id: "arrange",
+        items: [
+            SEG("arrange.place", "In the border", [
+                ["hug", "Near the photo"],
+                ["center", "Middle"],
+                ["edge", "Near the edge"]
+            ]),
+            SEG("arrange.alignTo", "Line up with", [
+                ["photo", "The photo's edges"],
+                ["post", "The post's margins"]
+            ]),
+            SEG("arrange.stack", "Shared slot", [
+                ["column", "Stack"],
+                ["row", "Side by side"]
+            ]),
+            RNG("arrange.gap", "Space between", 0, 60, 1, "px"),
+            RNG("arrange.inset", "Distance from edges", 0, 120, 1, "px"),
+            NOTE(SLOT_NOTE)
+        ]
+    },
+    {
+        title: "Place",
+        id: "place",
+        items: [
+            TOG("place.on", "Show the place"),
+            TXT("place.tpl", "Text", { placeholder: "{place}", show: (settings) => settings.place.on }),
+            SEG(
+                "place.icon",
+                "Marker",
+                [
+                    ["pin", "Pin"],
+                    ["pin-outline", "Outline pin"],
+                    ["dot", "Dot"],
+                    ["none", "None"]
+                ],
+                { show: (settings) => settings.place.on }
+            ),
+            ...slotControls("place.zone", "place.vert", "place.align", (settings) => settings.place.on),
+            SEL("place.font", "Font", FONTS.map((f) => [f, f]), { show: (settings) => settings.place.on }),
+            SEG(
+                "place.weight",
+                "Weight",
+                [
+                    [300, "Light"],
+                    [400, "Regular"],
+                    [500, "Medium"],
+                    [700, "Bold"]
+                ],
+                { show: (settings) => settings.place.on }
+            ),
+            TOG("place.italic", "Italic", { show: (settings) => settings.place.on }),
+            TOG("place.upper", "Uppercase", { show: (settings) => settings.place.on }),
+            RNG("place.size", "Size", 10, 80, 1, "px", { show: (settings) => settings.place.on }),
+            RNG("place.tracking", "Letter spacing", 0, 40, 1, "", { show: (settings) => settings.place.on }),
+            COL("place.color", "Colour", { show: (settings) => settings.place.on }),
+            RNG("place.opacity", "Opacity", 10, 100, 1, "%", { show: (settings) => settings.place.on }),
+            TOG("place.shadow", "Soft shadow behind it", { show: (settings) => settings.place.on && settings.place.zone === "overlay" }),
+            NOTE("Each photo's place is typed in the bar under the preview.", { show: (settings) => settings.place.on })
+        ]
+    },
+    {
+        title: "Camera settings",
+        id: "camera",
+        items: [
+            TOG("camera.on", "Show camera settings"),
+            SEL("camera.style", "Style", CAMERA_STYLES, { show: (settings) => settings.camera.on }),
+            TOG("camera.showCamera", "Camera", { show: (settings) => settings.camera.on }),
+            TOG("camera.showLens", "Lens", { show: (settings) => settings.camera.on }),
+            TOG("camera.showFocal", "Focal length", { show: (settings) => settings.camera.on }),
+            TOG("camera.showAperture", "Aperture", { show: (settings) => settings.camera.on }),
+            TOG("camera.showShutter", "Shutter speed", { show: (settings) => settings.camera.on }),
+            TOG("camera.showIso", "ISO", { show: (settings) => settings.camera.on }),
+            ...slotControls("camera.zone", "camera.vert", "camera.align", (settings) => settings.camera.on),
+            SEL("camera.font", "Font", FONTS.map((f) => [f, f]), { show: (settings) => settings.camera.on }),
+            RNG("camera.size", "Size", 10, 60, 1, "px", { show: (settings) => settings.camera.on }),
+            COL("camera.color", "Colour", { show: (settings) => settings.camera.on }),
+            COL("camera.accent", "Accent", {
+                show: (settings) => settings.camera.on && ["chips", "icons", "card", "film", "hud", "badge"].includes(settings.camera.style)
+            }),
+            RNG("camera.opacity", "Opacity", 10, 100, 1, "%", { show: (settings) => settings.camera.on }),
+            TOG("camera.shadow", "Soft shadow behind it", { show: (settings) => settings.camera.on && settings.camera.zone === "overlay" }),
+            NOTE("Read from each photo's EXIF. A field the photo doesn't have is left out.", { show: (settings) => settings.camera.on })
+        ]
+    },
+    {
+        title: "Copyright pill",
+        id: "pill",
+        items: [
+            TOG("pill.on", "Show the copyright pill"),
+            TXT("pill.tpl", "Text", { placeholder: "© {year} {handle}", show: (settings) => settings.pill.on }),
+            SEL("pill.style", "Style", PILL_STYLES, { show: (settings) => settings.pill.on }),
+            ...slotControls("pill.zone", "pill.vert", "pill.align", (settings) => settings.pill.on),
+            SEL("pill.font", "Font", FONTS.map((f) => [f, f]), { show: (settings) => settings.pill.on }),
+            SEG(
+                "pill.weight",
+                "Weight",
+                [
+                    [400, "Regular"],
+                    [500, "Medium"],
+                    [600, "Semibold"],
+                    [700, "Bold"]
+                ],
+                { show: (settings) => settings.pill.on }
+            ),
+            TOG("pill.upper", "Uppercase", { show: (settings) => settings.pill.on }),
+            RNG("pill.size", "Size", 10, 48, 1, "px", { show: (settings) => settings.pill.on }),
+            RNG("pill.tracking", "Letter spacing", 0, 40, 1, "", { show: (settings) => settings.pill.on }),
+            COL("pill.fill", "Pill colour", { show: (settings) => settings.pill.on && settings.pill.style !== "glass" }),
+            COL("pill.ink", "Text colour", { show: (settings) => settings.pill.on && ["solid", "glass", "split", "tag"].includes(settings.pill.style) }),
+            RNG("pill.opacity", "Opacity", 10, 100, 1, "%", { show: (settings) => settings.pill.on })
         ]
     },
     {
@@ -5011,26 +6419,7 @@ let SCHEMA = [
                 ],
                 { show: (settings) => settings.palette.on }
             ),
-            SEG(
-                "palette.vert",
-                "Edge",
-                [
-                    ["top", "Top"],
-                    ["bottom", "Bottom"]
-                ],
-                { show: (settings) => settings.palette.on }
-            ),
-            SEG(
-                "palette.align",
-                "Align",
-                [
-                    ["left", "Left"],
-                    ["center", "Center"],
-                    ["right", "Right"]
-                ],
-                { show: (settings) => settings.palette.on }
-            ),
-            RNG("palette.offset", "Distance from frame", 0, 220, 1, "px", { show: (settings) => settings.palette.on }),
+            ...slotControls("palette.zone", "palette.vert", "palette.align", (settings) => settings.palette.on),
             TOG("palette.hex", "Hex codes", { show: (settings) => settings.palette.on })
         ]
     },
@@ -5109,6 +6498,19 @@ let SCHEMA = [
                 "Size is in pixels at 1080 wide, so the logo comes out identical on every post, whatever the photo, ratio or platform. Visual size keeps the mark and the wider lockups equally heavy.",
                 { show: logoOn }
             ),
+            SEG(
+                "watermark.place",
+                "Placing",
+                [
+                    ["layout", "Lined up with the rest"],
+                    ["free", "Free position"]
+                ],
+                { show: logoOn }
+            ),
+            ...slotControls("watermark.area", "watermark.vert", "watermark.align", (settings) => logoOn(settings) && settings.watermark.place !== "free"),
+            NOTE("Lined up, the logo takes a slot like the text and pill do and sits beside anything sharing it. Free position puts it anywhere, on top of whatever is there.", {
+                show: logoOn
+            }),
             SEL(
                 "watermark.pos",
                 "Position",
@@ -5123,7 +6525,7 @@ let SCHEMA = [
                     ["bc", "Bottom centre"],
                     ["br", "Bottom right"]
                 ],
-                { show: logoOn }
+                { show: (settings) => logoOn(settings) && settings.watermark.place === "free" }
             ),
             SEG(
                 "watermark.zone",
@@ -5132,9 +6534,9 @@ let SCHEMA = [
                     ["canvas", "Post edge"],
                     ["photo", "Photo edge"]
                 ],
-                { show: logoOn }
+                { show: (settings) => logoOn(settings) && settings.watermark.place === "free" }
             ),
-            RNG("watermark.inset", "Inset", 0, 200, 1, "px", { show: logoOn }),
+            RNG("watermark.inset", "Inset", 0, 200, 1, "px", { show: (settings) => logoOn(settings) && settings.watermark.place === "free" }),
             RNG("watermark.rotation", "Rotation", -90, 90, 1, "°", { show: logoOn }),
             RNG("watermark.opacity", "Opacity", 5, 100, 1, "%", { show: logoOn }),
             SEL("watermark.blend", "Blending", LOGO_BLENDS, { show: logoOn }),
@@ -5148,13 +6550,19 @@ let SCHEMA = [
         ]
     },
     {
-        title: "Multi-photo posts",
+        title: "Collage & multi-photo",
         id: "multi",
         items: [
             NOTE(
-                "Pick a layout for a photo in the bar under the preview: diptych, triptych, a grid of 4 or a contact sheet. It takes that photo plus the next ones in the queue and makes one post. Drag inside a cell to move that photo."
+                "Pick a layout for a photo in the bar under the preview: a diptych, triptych, grid, contact sheet or one of the collages (feature + 2 or 3, a mosaic of 5, grids of 6 and 9, scattered prints). It takes that photo plus the next ones in the queue and makes one post. Drag inside a cell to move that photo."
             ),
             RNG("groupGap", "Gap between photos", 0, 80, 1, "px"),
+            RNG("collage.radius", "Rounded corners", 0, 80, 1, "px"),
+            RNG("collage.border", "Border round each photo", 0, 60, 1, "px"),
+            COL("collage.borderColor", "Border colour", {
+                show: (settings) => settings.collage.border > 0
+            }),
+            RNG("collage.scatter", "Scattered prints: how loose", 0, 25, 0.5, "°"),
             TOG("contactMark", "Grease-pencil mark on the contact sheet")
         ]
     },
@@ -6416,8 +7824,10 @@ async function renderPost() {
         layoutSlides();
         return;
     }
-    let src = previewSourceFor(post, settings, PREVIEW_U);
-    let res = composePost(post, posts, settings, src, PREVIEW_U);
+    let width = previewWidth(settings);
+    shownPreviewWidth = width;
+    let src = previewSourceFor(post, settings, width);
+    let res = composePost(post, posts, settings, src, width);
     let wraps = fillSlides(res.slides, (i) =>
         res.slides.length > 1 ? (res.lead && i === 0 ? "full view" : `slide ${i + 1}/${res.slides.length}`) : ""
     );
@@ -6456,6 +7866,20 @@ function drawGuide(wraps, settings) {
     );
 }
 
+// Render the preview at the size it is shown on this screen, so text and the logo stay crisp
+let shownPreviewWidth = 0;
+
+function previewWidth(settings) {
+    let ratio = RATIOS[settings.aspect] || 1.25;
+    let W = slidesEl.clientWidth - 40,
+        H = slidesEl.clientHeight - 40;
+    if (W <= 0 || H <= 0) {
+        return PREVIEW_U;
+    }
+    let shown = Math.min(W, H / ratio) * (window.devicePixelRatio || 1);
+    return clamp(Math.ceil(shown / 40) * 40, PREVIEW_U, PREVIEW_TOP);
+}
+
 function layoutSlides() {
     let ws = [...slidesIn.children];
     if (!ws.length) {
@@ -6482,7 +7906,15 @@ function layoutSlides() {
     });
 }
 
-new ResizeObserver(() => layoutSlides()).observe(slidesEl);
+new ResizeObserver(() => {
+    layoutSlides();
+    let item = currentItem();
+    if (item && shownPreviewWidth && previewWidth(settingsFor(item)) !== shownPreviewWidth) {
+        // the stage grew or shrank enough to need a sharper or lighter render
+        shownPreviewWidth = 0;
+        schedule();
+    }
+}).observe(slidesEl);
 
 let MULTI_ICON =
     '<svg viewBox="0 0 24 24" fill="#fff"><path d="M7 3h11a3 3 0 0 1 3 3v11h-2V6a1 1 0 0 0-1-1H7z"/><rect x="3" y="7" width="14" height="14" rx="2.5"/></svg>';
@@ -6848,13 +8280,14 @@ slidesEl.addEventListener("pointermove", (e) => {
             return;
         }
         let r = c.width / c.clientWidth / c._geometry.sc;
+        let move = frameDelta(c._geometry, (now.x - prev.x) * r, (now.y - prev.y) * r);
         let ex = cell.w - cell.dw,
             ey = cell.h - cell.dh;
         if (Math.abs(ex) > 1) {
-            target.fx = clamp(target.fx + ((now.x - prev.x) * r) / ex, 0, 1);
+            target.fx = clamp(target.fx + move.x / ex, 0, 1);
         }
         if (Math.abs(ey) > 1) {
-            target.fy = clamp(target.fy + ((now.y - prev.y) * r) / ey, 0, 1);
+            target.fy = clamp(target.fy + move.y / ey, 0, 1);
         }
     }
     else {
@@ -6864,13 +8297,14 @@ slidesEl.addEventListener("pointermove", (e) => {
         }
         let r = c.width / c.clientWidth,
             geometry = c._geometry;
+        let move = frameDelta(geometry, (now.x - prev.x) * r, (now.y - prev.y) * r);
         let ex = geometry.box.w - geometry.dw,
             ey = geometry.box.h - geometry.dh;
         if (Math.abs(ex) > 1) {
-            item.fx = clamp(item.fx + ((now.x - prev.x) * r) / ex, 0, 1);
+            item.fx = clamp(item.fx + move.x / ex, 0, 1);
         }
         if (Math.abs(ey) > 1) {
-            item.fy = clamp(item.fy + ((now.y - prev.y) * r) / ey, 0, 1);
+            item.fy = clamp(item.fy + move.y / ey, 0, 1);
         }
     }
     schedule();

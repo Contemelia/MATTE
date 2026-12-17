@@ -11,10 +11,15 @@ To run it locally, just open `index.html` in a browser.
 ## How it works
 
 - **Profiles**: `@contemel.ia` and `@miscomplete.archive` come preset with different looks. Each profile keeps its own settings in `localStorage`. Use the **+** tab to add another profile.
-- **Quick styles**: Gallery, Darkroom, Instant, Ambient blur, Photo tone, Full bleed, Index card, Film strip, Museum, Slide mount, Darkroom print, Vintage print, Scrapbook and Viewfinder. Applying a style changes the look of the active profile but keeps your handle, counter and export settings.
-- **Frames**: floating card, toy camera (Holga/Lomo), postage stamp, museum label, keyline mat, gallery frame (black, white, oak, walnut, ash, gold or silver moulding, with mat, bevel and glass reflection), 35mm film strip (B&W, colour negative or slide stock, sprocket holes, edge print, frame numbers), darkroom print (filed carrier with a ragged edge and notch code), instant film (Polaroid 600 / Go, Instax Mini / Square / Wide, handwritten caption), slide mount, deckle-edge print (scalloped or torn, sepia), scrapbook (tape, photo corners or a pin) and viewfinder (brackets, grid, REC and exposure readout). Most frames can also be tilted.
+- **Quick styles**: Signature (place, camera settings, logo and copyright pill), Gallery, Darkroom, Instant, Ambient blur, Photo tone, Full bleed, Index card, Film strip, Museum, Slide mount, Darkroom print, Vintage print, Scrapbook and Viewfinder. Applying a style changes the look of the active profile but keeps your handle, counter and export settings.
+- **Frames**: floating card, toy camera (Holga/Lomo), postage stamp, museum label, keyline mat, gallery frame (black, white, oak, walnut, ash, gold or silver moulding, with mat, bevel and glass reflection), 35mm film strip (B&W, colour negative or slide stock, sprocket holes, edge print, frame numbers), darkroom print (filed carrier with a ragged edge and notch code), instant film (Polaroid 600 / Go, Instax Mini / Square / Wide, handwritten caption), slide mount, deckle-edge print (scalloped or torn, sepia), scrapbook (tape, photo corners or a pin) and viewfinder (brackets, grid, REC and exposure readout).
+- **Rotation**: turn any frame a quarter at a time (the photo stays upright unless you turn it too) and rotate it to any angle. *Keep it inside the post* scales it so the corners stay on the canvas.
 - **Format**: 3:4 (1080×1440) is the default. It's the same shape as the profile grid, so the grid trims nothing. Landscape photos get fitted inside the frame instead of cropped. Switch to *Fill & crop* to fill the frame edge to edge.
 - **Carousel & panoramas**: splits wide photos into 2–4 seamless slides, with an optional full-view slide first. You can override this per photo.
+- **Layout**: the place, Text 1, camera settings, Text 2, palette, copyright pill and logo each take a slot: in the border or on the photo, top or bottom, left, centre or right. Blocks that share a slot stack neatly, and a crowded edge shrinks as a whole, so nothing ever overlaps.
+- **Place**: the photo's `{place}` with a pin or dot marker.
+- **Camera settings**: camera, lens, focal length, aperture, shutter and ISO in nine styles: one line, stacked, chips, with icons, labelled columns, spec card, film edge print, viewfinder readout and badge.
+- **Copyright pill**: `© {year} {handle}` in nine styles: solid, outline, soft tint, frosted glass, split, stamp, tag, minimal and rule above.
 - **Text 1 / Text 2**: templates built from tokens. A field with no data disappears along with its separator.
 
   `{camera} {lens} {focal} {aperture} {shutter} {iso} {exposure} {date} {time} {year} {title} {place} {handle} {film} {n} {total} {file} {make} {model} {focal35} {fnum}`
@@ -25,9 +30,9 @@ To run it locally, just open `index.html` in a browser.
 ## More
 
 - **Colour**: film looks (Portra, Gold 200, Ektar, Cinestill, Expired, Tri-X, HP5) that fill in exposure, contrast, warmth, tint, saturation, fade and black & white, plus vignette and light leaks. Hold **Original** (or the `\` key) to compare with the untouched photo.
-- **Multi-photo posts**: pick a layout for a photo (diptych, triptych, grid of 4, contact sheet) and it takes that photo plus the next ones in the queue as one post. Drag inside a cell to move that photo.
+- **Collages and multi-photo posts**: pick a layout for a photo (diptych, triptych, grid of 4, contact sheet, or the collages: feature + 2, feature + 3, mosaic of 5, grids of 6 and 9, scattered prints) and it takes that photo plus the next ones in the queue as one post. Cells can have rounded corners and a border. Drag inside a cell to move that photo.
 - **Palette strip**: the photo's dominant colours as swatches in the border, optionally with hex codes. The background can also use one of those colours.
-- **Logo**: puts the Contemelia mark on posts, drawn from the vector paths in `Assets/contemelia.svg`. There are 9 versions: mark, outer arc, inner arc, outline, two-tone, disc, in a ring, mark + name and stacked. The size is in pixels at 1080 wide (same visual size, width or height), so the logo is identical on every post, ratio and platform. Options:
+- **Logo**: puts the Contemelia mark on posts, drawn from the vector paths in `Assets/contemelia.svg`. There are 9 versions: mark, outer arc, inner arc, outline, two-tone, disc, in a ring, mark + name and stacked. The size is in pixels at 1080 wide (same visual size, width or height), so the logo is identical on every post, ratio and platform. It is rendered at full resolution with room around it, so its edges are never clipped. By default it lines up with the other blocks; *Free position* places it anywhere. Options:
   - colour: auto light/dark, Contemelia grey, dark, white, black, from the photo or custom, plus a second colour for two-tone and disc
   - placement: position, measured from the post or photo edge, inset, rotation, opacity
   - 12 blend modes
