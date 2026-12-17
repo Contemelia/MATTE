@@ -270,8 +270,14 @@ let COLLAGE_DEF = {
     radius: 0,
     border: 0,
     borderColor: "#ffffff",
-    scatter: 9
+    scatter: 9,
+    size: 100,
+    tilt: 0,
+    shadow: false
 };
+
+// What one collage cell can change on its own when the cells are not synced
+const CELL_KEYS = ["size", "tilt", "radius", "border", "borderColor", "shadow"];
 
 let FRAME_DEF = {
     type: "none",
@@ -496,8 +502,17 @@ let LAYOUTS = [
     ["mosaic5", "Collage: mosaic of 5"],
     ["grid6", "Collage: grid of 6"],
     ["grid9", "Collage: grid of 9"],
-    ["scatter", "Collage: scattered prints (4)"]
+    ["scatter2", "Collage: 2 scattered prints"],
+    ["scatter3", "Collage: 3 scattered prints"],
+    ["scatter", "Collage: 4 scattered prints"],
+    ["scatter5", "Collage: 5 scattered prints"],
+    ["scatter6", "Collage: 6 scattered prints"],
+    ["scatter9", "Collage: 9 scattered prints"]
 ];
+
+function isScatter(layout) {
+    return /^scatter\d*$/.test(layout || "");
+}
 
 let LAYOUT_SIZES = {
     single: 1,
@@ -510,7 +525,12 @@ let LAYOUT_SIZES = {
     mosaic5: 5,
     grid6: 6,
     grid9: 9,
-    scatter: 4
+    scatter2: 2,
+    scatter3: 3,
+    scatter: 4,
+    scatter5: 5,
+    scatter6: 6,
+    scatter9: 9
 };
 
 // Collage cells as fractions of a tall box [x, y, w, h]; a wide box uses them transposed
@@ -5104,10 +5124,18 @@ function groupCells(post, W, H, gap) {
             return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
         });
     }
-    if (post.item.layout === "scatter") {
-        // loose prints dropped on the table: two by two, each a little turned and nudged
-        let cols = 2,
-            rows = Math.ceil(count / cols);
+    if (isScatter(post.item.layout)) {
+        // loose prints dropped on the table, each a little turned and nudged; the grid that gives the biggest prints wins
+        let cols = 1;
+        let best = 0;
+        for (let c = 1; c <= count; c++) {
+            let side = Math.min(W / c, H / Math.ceil(count / c));
+            if (side > best * 1.02) {
+                best = side;
+                cols = c;
+            }
+        }
+        let rows = Math.ceil(count / cols);
         let cellW = W / cols,
             cellH = H / rows;
         let side = Math.min(cellW, cellH) * 0.86;
@@ -5120,8 +5148,11 @@ function groupCells(post, W, H, gap) {
             ch = Math.min(ch, cellH * 0.96);
             let col = i % cols,
                 row = Math.floor(i / cols);
+            // a short last row sits in the middle
+            let inRow = row === rows - 1 ? count - row * cols : cols;
+            let shift = ((cols - inRow) * cellW) / 2;
             return {
-                x: col * cellW + (cellW - cw) / 2,
+                x: shift + col * cellW + (cellW - cw) / 2,
                 y: row * cellH + (cellH - ch) / 2,
                 w: cw,
                 h: ch,
@@ -5163,7 +5194,7 @@ function buildGroupCanvas(post, settings, sources, W, H, k) {
         context = canvas.getContext("2d");
     context.imageSmoothingQuality = "high";
     let contact = post.item.layout === "contact";
-    let scatter = post.item.layout === "scatter";
+    let scatter = isScatter(post.item.layout);
     let style = { ...COLLAGE_DEF, ...(settings.collage || {}) };
     let gap = (contact ? 18 : settings.groupGap) * k;
     let cells = groupCells(post, W, H, gap);
@@ -5172,8 +5203,7 @@ function buildGroupCanvas(post, settings, sources, W, H, k) {
         context.fillRect(0, 0, W, H);
     }
     let random = seededRandom(hashString(post.members.map((member) => member.id || member.name || "").join("|")));
-    let radius = contact ? 0 : style.radius * k,
-        border = contact ? 0 : scatter ? Math.max(style.border, 10) * k : style.border * k;
+    let synced = post.item.cellSync !== false;
     canvas._cells = [];
     post.members.forEach((member, i) => {
         let cell = cells[i],
@@ -5181,6 +5211,21 @@ function buildGroupCanvas(post, settings, sources, W, H, k) {
         if (!cell || !src) {
             return;
         }
+        // each cell takes its own look when the cells are not synced, and the shared one otherwise
+        let own = synced || contact ? {} : member.cell || {};
+        let pick = (key) => (own[key] ?? style[key]);
+        let size = contact ? 1 : clamp(pick("size"), 30, 100) / 100;
+        cell = {
+            x: cell.x + (cell.w * (1 - size)) / 2,
+            y: cell.y + (cell.h * (1 - size)) / 2,
+            w: cell.w * size,
+            h: cell.h * size
+        };
+        let radius = contact ? 0 : pick("radius") * k;
+        let border = contact ? 0 : (scatter && own.border == null ? Math.max(style.border, 10) : pick("border")) * k;
+        let borderColor = pick("borderColor");
+        let tilt = contact ? 0 : pick("tilt");
+        let shadow = !contact && (scatter || !!pick("shadow"));
         // the photo sits inside the cell's border
         let inner = inflateRect(cell, -border);
         let base = Math.max(inner.w / src.width, inner.h / src.height),
@@ -5190,24 +5235,31 @@ function buildGroupCanvas(post, settings, sources, W, H, k) {
         let dx = inner.x + (inner.w - dw) * member.fx,
             dy = inner.y + (inner.h - dh) * member.fy;
         context.save();
+        let angle = tilt;
+        let cx = cell.x + cell.w / 2,
+            cy = cell.y + cell.h / 2;
         if (scatter) {
-            let angle = (random() - 0.5) * 2 * style.scatter;
-            let cx = cell.x + cell.w / 2 + (random() - 0.5) * cell.w * 0.1,
-                cy = cell.y + cell.h / 2 + (random() - 0.5) * cell.h * 0.1;
+            angle += (random() - 0.5) * 2 * style.scatter;
+            cx += (random() - 0.5) * cell.w * 0.1;
+            cy += (random() - 0.5) * cell.h * 0.1;
+        }
+        if (angle || scatter) {
             context.translate(cx, cy);
             context.rotate((angle * Math.PI) / 180);
             context.translate(-(cell.x + cell.w / 2), -(cell.y + cell.h / 2));
+        }
+        if (shadow) {
             context.save();
             context.shadowColor = "rgba(0,0,0,0.28)";
             context.shadowBlur = 22 * k;
             context.shadowOffsetY = 6 * k;
-            context.fillStyle = style.borderColor;
+            context.fillStyle = border > 0 ? borderColor : "#000";
             traceRoundedRect(context, cell, radius);
             context.fill();
             context.restore();
         }
         else if (border > 0) {
-            context.fillStyle = style.borderColor;
+            context.fillStyle = borderColor;
             traceRoundedRect(context, cell, radius);
             context.fill();
         }
@@ -6554,7 +6606,7 @@ let SCHEMA = [
         id: "multi",
         items: [
             NOTE(
-                "Pick a layout for a photo in the bar under the preview: a diptych, triptych, grid, contact sheet or one of the collages (feature + 2 or 3, a mosaic of 5, grids of 6 and 9, scattered prints). It takes that photo plus the next ones in the queue and makes one post. Drag inside a cell to move that photo."
+                "Pick a layout for a photo in the bar under the preview: a diptych, triptych, grid, contact sheet or one of the collages (feature + 2 or 3, a mosaic of 5, grids of 6 and 9, or 2 to 9 scattered prints). It takes that photo plus the next ones in the queue and makes one post. Drag inside a cell to move that photo."
             ),
             RNG("groupGap", "Gap between photos", 0, 80, 1, "px"),
             RNG("collage.radius", "Rounded corners", 0, 80, 1, "px"),
@@ -6562,7 +6614,13 @@ let SCHEMA = [
             COL("collage.borderColor", "Border colour", {
                 show: (settings) => settings.collage.border > 0
             }),
+            RNG("collage.size", "Photo size in its cell", 30, 100, 1, "%"),
+            RNG("collage.tilt", "Turn every photo", -30, 30, 0.5, "°"),
+            TOG("collage.shadow", "Drop shadow"),
             RNG("collage.scatter", "Scattered prints: how loose", 0, 25, 0.5, "°"),
+            {
+                type: "cells"
+            },
             TOG("contactMark", "Grease-pencil mark on the contact sheet")
         ]
     },
@@ -6744,6 +6802,9 @@ function insertAt(ta, text) {
 }
 
 function makeControl(entry) {
+    if (entry.type === "cells") {
+        return makeCellEditor(entry);
+    }
     if (entry.type === "note") {
         let r = makeElement(
             "p",
@@ -6760,7 +6821,7 @@ function makeControl(entry) {
         return r;
     }
     let row = makeElement("div", {
-        class: "row"
+        class: "row t-" + entry.type
     });
     let lab = makeElement(
         "div",
@@ -7017,30 +7078,448 @@ function makeControl(entry) {
     return row;
 }
 
+// Collage cells: synced to the shared look, or each one customised on its own
+function collagePost() {
+    let post = postFor(currentIndex);
+    if (!post || !isGroup(post) || post.item.layout === "contact") {
+        return null;
+    }
+    return post;
+}
+
+function cellChanged(live) {
+    schedule();
+    if (!live) {
+        rememberSoon();
+        persistQueueSoon();
+        syncControls();
+    }
+}
+
+function makeCellEditor(entry) {
+    let box = makeElement("div", {
+        class: "cells"
+    });
+    let range = (member, key, label, min, max, step, unit) => {
+        let shared = currentSettings().collage || COLLAGE_DEF;
+        let value = (member.cell || {})[key] ?? shared[key] ?? COLLAGE_DEF[key];
+        let out = makeElement("output", {}, value + unit);
+        let input = makeElement("input", {
+            type: "range",
+            min,
+            max,
+            step,
+            value
+        });
+        input.addEventListener("input", () => {
+            member.cell = { ...(member.cell || {}), [key]: +input.value };
+            out.textContent = input.value + unit;
+            cellChanged(true);
+        });
+        input.addEventListener("change", () => cellChanged(false));
+        return makeElement("div", { class: "row t-range" }, makeElement("div", { class: "lab" }, makeElement("span", {}, label)), makeElement("div", { class: "rng" }, input, out));
+    };
+    let update = () => {
+        box.innerHTML = "";
+        let post = collagePost();
+        if (!post) {
+            box.append(makeElement("p", { class: "note" }, "Pick a collage or multi-photo layout for this photo to style its cells one by one."));
+            return;
+        }
+        let synced = post.item.cellSync !== false;
+        let mode = makeElement("div", {
+            class: "seg"
+        });
+        for (let [value, label] of [
+            [true, "All cells synced"],
+            [false, "Each cell its own"]
+        ]) {
+            mode.append(
+                makeElement(
+                    "button",
+                    {
+                        type: "button",
+                        class: synced === value ? "on" : "",
+                        onclick: () => {
+                            post.item.cellSync = value;
+                            cellChanged(false);
+                        }
+                    },
+                    label
+                )
+            );
+        }
+        box.append(makeElement("div", { class: "row t-seg" }, makeElement("div", { class: "lab" }, makeElement("span", {}, "Cells")), mode));
+        if (synced) {
+            box.append(makeElement("p", { class: "note" }, "The settings above style every cell the same way. Switch to Each cell its own to change one photo at a time."));
+            return;
+        }
+        let member = items[currentIndex];
+        let picker = makeElement("div", {
+            class: "cellpick"
+        });
+        post.members.forEach((other, i) => {
+            picker.append(
+                makeElement(
+                    "button",
+                    {
+                        type: "button",
+                        class: (other === member ? "on" : "") + (other.cell ? " own" : ""),
+                        title: other.cell ? "Customised" : "Uses the shared look",
+                        onclick: () => {
+                            currentIndex = items.indexOf(other);
+                            renderStrip();
+                            cellChanged(false);
+                        }
+                    },
+                    makeElement("img", { src: other.thumb || "", alt: "" }),
+                    makeElement("span", {}, String(i + 1))
+                )
+            );
+        });
+        box.append(makeElement("div", { class: "row" }, makeElement("div", { class: "lab" }, makeElement("span", {}, "Cell"), makeElement("span", { class: "hint" }, "or click it in the preview")), picker));
+        box.append(
+            range(member, "size", "Size", 30, 100, 1, "%"),
+            range(member, "tilt", "Turn", -30, 30, 0.5, "°"),
+            range(member, "radius", "Corners", 0, 80, 1, "px"),
+            range(member, "border", "Border", 0, 60, 1, "px")
+        );
+        let shared = currentSettings().collage || COLLAGE_DEF;
+        let colour = makeElement("input", {
+            type: "color",
+            value: (member.cell || {}).borderColor ?? shared.borderColor
+        });
+        colour.addEventListener("input", () => {
+            member.cell = { ...(member.cell || {}), borderColor: colour.value };
+            cellChanged(true);
+        });
+        colour.addEventListener("change", () => cellChanged(false));
+        box.append(makeElement("div", { class: "row t-color" }, makeElement("div", { class: "lab" }, makeElement("span", {}, "Border colour")), colour));
+        let shadow = makeElement("input", {
+            type: "checkbox"
+        });
+        shadow.checked = !!((member.cell || {}).shadow ?? shared.shadow);
+        shadow.addEventListener("change", () => {
+            member.cell = { ...(member.cell || {}), shadow: shadow.checked };
+            cellChanged(false);
+        });
+        box.append(makeElement("div", { class: "row inline t-toggle" }, makeElement("div", { class: "lab" }, makeElement("span", {}, "Drop shadow")), makeElement("label", { class: "switch" }, shadow, makeElement("i", {}))));
+        box.append(
+            makeElement(
+                "div",
+                {
+                    class: "cellacts"
+                },
+                makeElement(
+                    "button",
+                    {
+                        type: "button",
+                        class: "btn",
+                        onclick: () => {
+                            post.members.forEach((other) => {
+                                other.cell = member.cell ? clone(member.cell) : null;
+                            });
+                            cellChanged(false);
+                            toast("This cell's look copied to every cell");
+                        }
+                    },
+                    "Copy to all cells"
+                ),
+                makeElement(
+                    "button",
+                    {
+                        type: "button",
+                        class: "btn",
+                        onclick: () => {
+                            member.cell = null;
+                            cellChanged(false);
+                        }
+                    },
+                    "Reset this cell"
+                )
+            )
+        );
+    };
+    ctrls.push({
+        entry,
+        row: box,
+        update
+    });
+    return box;
+}
+
 function buildControls() {
     let root = $("#controls");
     root.innerHTML = "";
     ctrls = [];
+    sections = [];
     for (let sec of SCHEMA) {
         let d = makeElement("details", {
             class: "sec"
         });
         d.open = sec.id in openState ? openState[sec.id] : !!sec.open;
         d.addEventListener("toggle", () => {
+            if (panelQuiet) {
+                return;
+            }
             openState[sec.id] = d.open;
             try {
                 localStorage.setItem("matte.open", JSON.stringify(openState));
             }
             catch (e) {}
+            if (d.open && panelPrefs.view === "focus") {
+                closeOthers(d);
+            }
+        });
+        sections.push({
+            sec,
+            details: d,
+            group: groupOf(sec.id),
+            first: ctrls.length
         });
         let body = makeElement("div", {
             class: "secbody"
         });
         sec.items.forEach((entry) => body.append(makeControl(entry)));
         d.append(makeElement("summary", {}, sec.title), body);
+        sections[sections.length - 1].last = ctrls.length;
         root.append(d);
     }
+    let none = makeElement(
+        "p",
+        {
+            class: "pnone",
+            id: "pnone"
+        },
+        "No setting matches that."
+    );
+    none.hidden = true;
+    root.append(none);
     syncControls();
+    applyPanel();
+}
+
+
+
+// Panel views
+const PANEL_GROUPS = [
+    ["look", "Look", ["format", "frametype", "frame", "colour", "bg"]],
+    ["info", "Info", ["arrange", "place", "camera", "pill", "cap", "sig", "fields", "palette", "watermark"]],
+    ["photos", "Photos", ["multi", "carousel", "story", "caption"]],
+    ["save", "Save", ["export"]]
+];
+
+const PANEL_VIEWS = [
+    ["list", "List", "Every section in one list"],
+    ["tabs", "Tabs", "Sections grouped into tabs"],
+    ["focus", "One", "Only one section open at a time"]
+];
+
+let sections = [];
+
+let panelQuiet = false;
+
+let panelQuery = "";
+
+let panelPrefs = (() => {
+    let prefs = {
+        view: "list",
+        compact: false,
+        tab: "look"
+    };
+    try {
+        Object.assign(prefs, JSON.parse(localStorage.getItem("matte.panel")) || {});
+    }
+    catch (e) {}
+    return prefs;
+})();
+
+function groupOf(id) {
+    let found = PANEL_GROUPS.find((group) => group[2].includes(id));
+    return found ? found[0] : "look";
+}
+
+function savePanel() {
+    try {
+        localStorage.setItem("matte.panel", JSON.stringify(panelPrefs));
+    }
+    catch (e) {}
+}
+
+// Opening or closing many sections at once must not rewrite the saved open state one by one
+function setOpen(details, open) {
+    panelQuiet = true;
+    details.open = open;
+    panelQuiet = false;
+}
+
+function closeOthers(keep) {
+    for (let item of sections) {
+        if (item.details !== keep && item.details.open) {
+            setOpen(item.details, false);
+            openState[item.sec.id] = false;
+        }
+    }
+    try {
+        localStorage.setItem("matte.open", JSON.stringify(openState));
+    }
+    catch (e) {}
+}
+
+function buildPanelTools() {
+    let box = $("#ptools");
+    box.innerHTML = "";
+    let search = makeElement("input", {
+        type: "search",
+        class: "pfind",
+        placeholder: "Find a setting…",
+        "aria-label": "Find a setting"
+    });
+    search.addEventListener("input", () => {
+        panelQuery = search.value.trim().toLowerCase();
+        applyPanel();
+    });
+    search.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            search.value = "";
+            panelQuery = "";
+            applyPanel();
+        }
+    });
+    let views = makeElement("div", {
+        class: "seg pview"
+    });
+    for (let [key, label, hint] of PANEL_VIEWS) {
+        let button = makeElement(
+            "button",
+            {
+                type: "button",
+                title: hint,
+                onclick: () => {
+                    panelPrefs.view = key;
+                    savePanel();
+                    if (key === "focus") {
+                        let open = sections.filter((item) => item.details.open);
+                        open.slice(1).forEach((item) => setOpen(item.details, false));
+                    }
+                    applyPanel();
+                }
+            },
+            label
+        );
+        button._v = key;
+        views.append(button);
+    }
+    let dense = makeElement(
+        "button",
+        {
+            type: "button",
+            class: "ptog",
+            title: "Tighter spacing, labels beside their controls",
+            onclick: () => {
+                panelPrefs.compact = !panelPrefs.compact;
+                savePanel();
+                applyPanel();
+            }
+        },
+        "Compact"
+    );
+    let fold = makeElement(
+        "button",
+        {
+            type: "button",
+            class: "ptog",
+            title: "Close every section",
+            onclick: () => {
+                for (let item of sections) {
+                    setOpen(item.details, false);
+                    openState[item.sec.id] = false;
+                }
+                try {
+                    localStorage.setItem("matte.open", JSON.stringify(openState));
+                }
+                catch (e) {}
+            }
+        },
+        "Fold"
+    );
+    let tabs = makeElement("div", {
+        class: "ptabs"
+    });
+    for (let [key, label] of PANEL_GROUPS) {
+        let button = makeElement(
+            "button",
+            {
+                type: "button",
+                onclick: () => {
+                    panelPrefs.tab = key;
+                    savePanel();
+                    applyPanel();
+                    $("#panel").scrollTop = 0;
+                }
+            },
+            label
+        );
+        button._v = key;
+        tabs.append(button);
+    }
+    box.append(makeElement("div", { class: "prow" }, search, dense, fold), views, tabs);
+}
+
+function applyPanel() {
+    let panel = $("#panel");
+    let box = $("#ptools");
+    if (!panel || !box) {
+        return;
+    }
+    let tabbed = panelPrefs.view === "tabs" && !panelQuery;
+    panel.classList.toggle("dense", !!panelPrefs.compact);
+    panel.classList.toggle("tabbed", tabbed);
+    for (let [key] of PANEL_GROUPS) {
+        panel.classList.toggle("tab-" + key, tabbed && panelPrefs.tab === key);
+    }
+    let oneOpen = false;
+    box.querySelectorAll(".pview button").forEach((b) => b.classList.toggle("on", b._v === panelPrefs.view));
+    box.querySelectorAll(".ptabs button").forEach((b) => b.classList.toggle("on", b._v === panelPrefs.tab));
+    box.querySelectorAll(".ptog")[0]?.classList.toggle("on", !!panelPrefs.compact);
+    for (let item of sections) {
+        let shown = !tabbed || item.group === panelPrefs.tab;
+        let rows = ctrls.slice(item.first, item.last);
+        if (panelQuery) {
+            let titleHit = item.sec.title.toLowerCase().includes(panelQuery);
+            let any = false;
+            for (let c of rows) {
+                let words = [c.entry.label, c.entry.hint, c.entry.text, ...(c.entry.opts || []).map((o) => o[1])]
+                    .filter(Boolean)
+                    .join(" ")
+                    .toLowerCase();
+                let hit = titleHit || words.includes(panelQuery);
+                c.row.classList.toggle("nomatch", !hit);
+                any = any || (hit && !c.row.hidden);
+            }
+            shown = any || titleHit;
+            if (shown) {
+                setOpen(item.details, true);
+            }
+        }
+        else {
+            rows.forEach((c) => c.row.classList.remove("nomatch"));
+            let wanted = item.sec.id in openState ? openState[item.sec.id] : !!item.sec.open;
+            if (panelPrefs.view === "focus" && shown) {
+                wanted = wanted && !oneOpen;
+                oneOpen = oneOpen || wanted;
+                openState[item.sec.id] = wanted;
+            }
+            if (item.details.open !== wanted) {
+                setOpen(item.details, wanted);
+            }
+        }
+        item.details.classList.toggle("offtab", !shown);
+    }
+    let empty = $("#pnone");
+    if (empty) {
+        empty.hidden = !panelQuery || sections.some((item) => !item.details.classList.contains("offtab"));
+    }
 }
 
 function syncControls() {
@@ -7321,6 +7800,7 @@ $("#importIn").addEventListener("change", (e) => {
 let dragFrom = -1;
 
 function renderStrip() {
+    ctrls.filter((c) => c.entry.type === "cells").forEach((c) => c.update());
     let film = $("#film"),
         add = $("#addBtn");
     $$(".th", film).forEach((n) => n.remove());
@@ -8532,7 +9012,9 @@ function queueRecord() {
             layout: item.layout,
             lock: item.lock,
             title: item.title,
-            place: item.place
+            place: item.place,
+            cell: item.cell || null,
+            cellSync: item.cellSync !== false
         }))
     };
 }
@@ -8708,7 +9190,9 @@ function snapshot() {
             layout: item.layout,
             lock: item.lock,
             title: item.title,
-            place: item.place
+            place: item.place,
+            cell: item.cell || null,
+            cellSync: item.cellSync !== false
         }))
     });
 }
@@ -8913,6 +9397,7 @@ function showProgress(p, label) {
 async function boot() {
     renderProfiles();
     renderTemplates();
+    buildPanelTools();
     buildControls();
     $("#keepTog").checked = state.keepPhotos;
     renderStrip();

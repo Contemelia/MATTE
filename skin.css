@@ -320,6 +320,294 @@ button {
     border-bottom: 1px solid var(--line);
 }
 
+
+
+
+/* Panel views */
+
+.ptools {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--p);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.prow {
+    display: flex;
+    gap: 6px;
+}
+
+.ptools .pfind {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 9px;
+    font-size: 12px;
+}
+
+.ptog {
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 11.5px;
+    color: var(--dim);
+    background: #0f0f0f;
+}
+
+.ptog:hover {
+    color: var(--tx);
+}
+
+.ptog.on {
+    color: var(--acc);
+    border-color: var(--acc);
+}
+
+.pview button {
+    padding: 4px;
+    font-size: 11.5px;
+}
+
+.ptabs {
+    display: none;
+    gap: 2px;
+    border-bottom: 1px solid var(--line);
+    margin: 0 -12px -10px;
+    padding: 0 8px;
+}
+
+.tabbed .ptabs {
+    display: flex;
+}
+
+.ptabs button {
+    flex: 1;
+    padding: 8px 4px 9px;
+    font: 500 10.5px/1 var(--mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+    border-bottom: 2px solid transparent;
+}
+
+.ptabs button:hover {
+    color: var(--tx);
+}
+
+.ptabs button.on {
+    color: var(--tx);
+    border-bottom-color: var(--acc);
+}
+
+.tabbed .ptools {
+    padding-bottom: 10px;
+}
+
+.sec.offtab,
+.row.nomatch {
+    display: none;
+}
+
+.tabbed .styles {
+    display: none;
+}
+
+.tabbed.tab-look .styles {
+    display: block;
+}
+
+.pnone {
+    padding: 18px 16px;
+    font-size: 12px;
+    color: var(--faint);
+}
+
+
+
+
+/* Collage cells */
+
+.cells {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dense .cells {
+    gap: 7px;
+}
+
+.cellpick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.cellpick button {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 2px solid transparent;
+    background: #0f0f0f;
+    padding: 0;
+}
+
+.cellpick button img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    opacity: 0.75;
+}
+
+.cellpick button span {
+    position: absolute;
+    left: 3px;
+    bottom: 2px;
+    font: 600 10px var(--mono);
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.cellpick button.own::after {
+    content: "";
+    position: absolute;
+    right: 3px;
+    top: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--acc);
+}
+
+.cellpick button.on {
+    border-color: var(--acc);
+}
+
+.cellpick button.on img {
+    opacity: 1;
+}
+
+.cellacts {
+    display: flex;
+    gap: 6px;
+}
+
+.cellacts .btn {
+    flex: 1;
+    font-size: 12px;
+}
+
+
+
+
+/* Compact density */
+
+.dense .styles {
+    padding: 10px 12px;
+}
+
+.dense .styles .kicker {
+    margin-bottom: 7px;
+}
+
+.dense .styles .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+}
+
+.dense .styles .chip {
+    flex: none;
+    padding: 4px 9px 4px 6px;
+    font-size: 11.5px;
+}
+
+.dense .sec summary {
+    padding: 10px 12px;
+}
+
+.dense .secbody {
+    padding: 0 12px 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+    row-gap: 7px;
+}
+
+.dense .secbody > * {
+    grid-column: 1 / -1;
+}
+
+.dense .secbody > .row.t-toggle {
+    grid-column: auto;
+    gap: 6px;
+}
+
+.dense .row.t-toggle .lab {
+    font-size: 11.5px;
+    line-height: 1.25;
+}
+
+.dense .row {
+    gap: 4px;
+}
+
+.dense .row.t-range,
+.dense .row.t-select,
+.dense .row.t-color,
+.dense .row.t-num,
+.dense .row.t-text {
+    display: grid;
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    align-items: center;
+    column-gap: 10px;
+}
+
+.dense .row.t-range .lab,
+.dense .row.t-select .lab,
+.dense .row.t-color .lab,
+.dense .row.t-num .lab,
+.dense .row.t-text .lab {
+    font-size: 11.5px;
+    line-height: 1.25;
+}
+
+.dense .row .lab .hint {
+    display: none;
+}
+
+.dense .row.t-range .rng output {
+    min-width: 38px;
+}
+
+.dense .row input[type="range"] {
+    height: 18px;
+}
+
+.dense .row select,
+.dense .row input[type="text"],
+.dense .row input[type="number"] {
+    padding: 5px 8px;
+    font-size: 12px;
+}
+
+.dense .seg button {
+    padding: 5px 4px;
+    font-size: 11.5px;
+}
+
+.dense .secbody > .note {
+    display: none;
+}
+
 .kicker {
     font: 500 10.5px/1 var(--mono);
     letter-spacing: 0.12em;
@@ -1365,6 +1653,9 @@ input[type="color"]::-moz-color-swatch {
     .panel {
         border-right: 0;
         overflow: visible;
+    }
+    .ptools {
+        position: static;
     }
     .strip {
         position: sticky;
